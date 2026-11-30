@@ -136,10 +136,10 @@ jobs:
         if: ${{ steps.help-fail.outcome == 'success' }}
         run: echo "::error::Expected previous step to fail" && exit 1
 
-      # this is a test to ensure that the rdme github action can run properly
-      # the way that our users invoke it
-      - name: E2E run of `openapi validate` on the released action
-        uses: readmeio/rdme@v10
+      # This fetches the action the way a workflow does (`uses: readmeio/rdme@<ref>`),
+      # but at the commit this run is testing. `v10` is the last published release.
+      - name: E2E run of `openapi validate` on the commit being tested
+        uses: readmeio/rdme@${{ github.sha }}
         if: ${{ github.ref == 'refs/heads/main'}}
         with:
           rdme: openapi validate oas-examples-repo/3.1/json/petstore.json
