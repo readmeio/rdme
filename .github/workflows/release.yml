@@ -59,13 +59,14 @@ jobs:
 
       - run: npm ci
 
-      # `publish-script` is not executed in this job. It is set so the version
-      # pull request says that merging it publishes. Publishing is the job below.
-      - uses: changesets/action@v2
+      # Use the version sub-action. The combined `changesets/action` refuses to
+      # run when `github-token` is a different token from the `GITHUB_TOKEN`
+      # environment variable, which is how this job passes `RELEASE_GH_TOKEN`.
+      # The version sub-action tells the pull request that merging it publishes.
+      - uses: changesets/action/version@v2
         with:
           github-token: ${{ secrets.RELEASE_GH_TOKEN }}
-          version-script: npm run release:version
-          publish-script: npm run release:publish
+          script: npm run release:version
           commit-message: 'build(release): version packages'
           pr-title: 'build(release): version packages'
 
@@ -93,7 +94,19 @@ jobs:
       - run: npm ci
 
       # Node 22 ships npm 10. Trusted publishing needs npm 11.5.1 or newer.
-      - run: npm install -g npm@11
+      - name: Install npm 11 for trusted publishing
+        run: |
+          npm install -g npm@11
+          node --input-type=module -e "
+            import { execFileSync } from 'node:child_process';
+            import semver from 'semver';
+            const version = execFileSync('npm', ['--version'], { encoding: 'utf8' }).trim();
+            if (!semver.gte(version, '11.5.1')) {
+              console.error('npm ' + version + ' is too old for trusted publishing');
+              process.exit(1);
+            }
+            console.log('npm ' + version);
+          "
 
       - id: publish
         uses: changesets/action/publish@v2

@@ -54,7 +54,7 @@
     "prebuild": "rm -rf dist/",
     "prepack": "npm run build && oclif manifest",
     "release:publish": "node bin/publish.js",
-    "release:version": "changeset version && npm run version",
+    "release:version": "changeset version && npm install --package-lock-only --ignore-scripts && npm run version",
     "prepare": "husky",
     "pretest": "npm run build",
     "schemas:check": "./bin/json-schema-store.js",
