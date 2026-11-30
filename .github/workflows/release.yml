@@ -59,16 +59,18 @@ jobs:
 
       - run: npm ci
 
-      # Use the version sub-action. The combined `changesets/action` refuses to
-      # run when `github-token` is a different token from the `GITHUB_TOKEN`
-      # environment variable, which is how this job passes `RELEASE_GH_TOKEN`.
-      # The version sub-action tells the pull request that merging it publishes.
+      # Use the version sub-action. It tells the pull request that merging it
+      # publishes. The combined `changesets/action` throws when `github-token`
+      # differs from `GITHUB_TOKEN`. `@changesets/changelog-github` reads
+      # `GITHUB_TOKEN` while `changeset version` writes the changelog.
       - uses: changesets/action/version@v2
         with:
           github-token: ${{ secrets.RELEASE_GH_TOKEN }}
           script: npm run release:version
           commit-message: 'build(release): version packages'
           pr-title: 'build(release): version packages'
+        env:
+          GITHUB_TOKEN: ${{ secrets.RELEASE_GH_TOKEN }}
 
   publish:
     needs: select-mode
