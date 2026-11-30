@@ -2,6 +2,6 @@
 'rdme': patch
 ---
 
-pr: 1557
+pr: 1560
 
-Stop upload path segments from retargeting API requests
+Publish stable releases from main with changesets
