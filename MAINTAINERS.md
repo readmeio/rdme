@@ -1,6 +1,6 @@
 # Maintainers
 
-Releases publish to GitHub and npm from `main`. The `v9` branch is only for the 9.x maintenance line. There is no prerelease branch and no `next` dist-tag.
+Releases publish to GitHub and npm from `main`. The `v9` branch is only for the 9.x maintenance line.
 
 ## Opening a release
 
@@ -45,9 +45,6 @@ That publish uses `npm publish --tag release-v9`. Publishing 9.x without that ta
 These steps are repository settings, not code. Do them in this order.
 
 1. Merge this change to `main`. That push opens the Version Packages pull request. Merging it is the first stable publish from this workflow.
-2. Stop merging to `next`. The workflow file on `next` is still semantic-release, so pushes there keep publishing `rdme@next`.
-3. Make `main` the default branch, then retarget open pull requests that still point at `next`.
-4. Bring the commits that exist only on `next` onto `main` before deleting `next`, and add a changeset for anything that should ship. `feat!: drop node 20` is a breaking change and needs a major changeset, so it ships as its own release.
-5. Delete the `next` branch. `uses: readmeio/rdme@next` is a git ref and stops resolving when the branch is gone. Pin `readmeio/rdme@v10`.
-6. After the first stable publish from this workflow, remove the leftover npm dist-tag with `npm dist-tag rm rdme next`. That needs **Allow npm dist-tag** on the trusted publisher. Tell anyone still installing `rdme@next` to install `rdme` with no tag.
-7. When a published version shows a trusted publisher, delete the `NPM_TOKEN` secret and set the package's publishing access to require two-factor authentication and disallow tokens.
+2. Make `main` the default branch.
+3. After the first stable publish from this workflow, remove the leftover npm dist-tag with `npm dist-tag rm rdme next`. That needs **Allow npm dist-tag** on the trusted publisher. Tell anyone still installing `rdme@next` to install `rdme` with no tag.
+4. When a published version shows a trusted publisher, delete the `NPM_TOKEN` secret and set the package's publishing access to require two-factor authentication and disallow tokens.
