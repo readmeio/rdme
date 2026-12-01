@@ -18,8 +18,26 @@ async function git(args) {
 }
 
 /**
- * Push the unprefixed version tag (`10.10.2` alongside `v10.10.2`) and, on main, the floating major tag.
- * `changesets publish` only creates the `v` tag.
+ * @param {string} tag
+ */
+async function pushTagIfMissing(tag) {
+  const { stdout } = await execFile('git', ['ls-remote', '--tags', 'origin', `refs/tags/${tag}`]);
+
+  if (stdout.trim()) {
+    // oxlint-disable-next-line no-console -- This file is a release executable.
+    console.log(`Tag ${tag} already exists`);
+    return;
+  }
+
+  await git(['tag', tag]);
+  await git(['push', 'origin', `refs/tags/${tag}`]);
+  // oxlint-disable-next-line no-console -- This file is a release executable.
+  console.log(`Created and pushed ${tag}`);
+}
+
+/**
+ * Push `vX.Y.Z` and the unprefixed tag at HEAD, then move the floating major tag on main.
+ * HEAD is the commit that introduced the version, which may be older than the workflow run.
  */
 async function pushExtraReleaseTags() {
   const parsed = parse(pkg.version);
@@ -32,18 +50,8 @@ async function pushExtraReleaseTags() {
     throw new Error(`Refusing to tag prerelease version ${pkg.version}.`);
   }
 
-  const { stdout } = await execFile('git', ['ls-remote', '--tags', 'origin', `refs/tags/${pkg.version}`]);
-
-  if (stdout.trim()) {
-    // oxlint-disable-next-line no-console -- This file is a release executable.
-    console.log(`Tag ${pkg.version} already exists`);
-  } else {
-    await git(['tag', pkg.version]);
-    await git(['push', 'origin', `refs/tags/${pkg.version}`]);
-    // oxlint-disable-next-line no-console -- This file is a release executable.
-    console.log(`Created and pushed ${pkg.version}`);
-  }
-
+  await pushTagIfMissing(`v${pkg.version}`);
+  await pushTagIfMissing(pkg.version);
   await execFile(process.execPath, ['bin/set-major-version-tag.js', 'push']);
 }
 

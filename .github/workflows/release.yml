@@ -11,6 +11,10 @@ on:
 
 permissions: {}
 
+# GitHub keeps one in-progress run and one waiting run in this group. A newer
+# push cancels the waiting run even with cancel-in-progress false. Publishing
+# does not depend on that waiting run: a later run publishes the commit that
+# introduced package.json's version when npm does not have it yet.
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
@@ -35,6 +39,8 @@ jobs:
 
       - run: npm ci
 
+      # `version` when a changeset requests a release. An empty changeset returns
+      # `none`. The publish job does not read this mode.
       - id: select-mode
         uses: changesets/action/select-mode@v2
 
@@ -72,19 +78,23 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.RELEASE_GH_TOKEN }}
 
-  # Run on every push. A later changeset must not block a version that
-  # failed to publish. `changeset publish` skips versions already on npm.
+  # Publish whenever package.json's version is not on npm yet. This does not
+  # wait for select-mode: an empty changeset makes that action return `none`,
+  # and a waiting run of the version merge can be cancelled. The tree that is
+  # published is the commit that introduced the version, not a later tip.
   publish:
     runs-on: ubuntu-latest
     outputs:
       published: ${{ steps.publish.outputs.published }}
       packages: ${{ steps.publish.outputs.published-packages }}
+      commit: ${{ steps.plan.outputs.commit }}
     permissions:
       contents: write
       id-token: write
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/setup-node@v7
@@ -95,8 +105,20 @@ jobs:
 
       - run: npm ci
 
+      - id: plan
+        run: node bin/prepare-publish.js
+
+      - name: Check out the commit that introduced this version
+        if: steps.plan.outputs.publish == 'true'
+        run: git checkout --detach ${{ steps.plan.outputs.commit }}
+
+      - name: Install the release commit
+        if: steps.plan.outputs.publish == 'true'
+        run: npm ci
+
       # Node 22 ships npm 10. Trusted publishing needs npm 11.5.1 or newer.
       - name: Install npm 11 for trusted publishing
+        if: steps.plan.outputs.publish == 'true'
         run: |
           npm install -g npm@11
           node --input-type=module -e "
@@ -110,11 +132,16 @@ jobs:
             console.log('npm ' + version);
           "
 
+      # Tags are pushed from the release commit in the next job. This action
+      # would otherwise tag github.sha, which can be a later commit.
       - id: publish
+        if: steps.plan.outputs.publish == 'true'
         uses: changesets/action/publish@v2
         with:
           github-token: ${{ secrets.RELEASE_GH_TOKEN }}
           script: npm run release:publish
+          create-github-releases: false
+          push-git-tags: false
 
   tags:
     needs: publish
@@ -125,6 +152,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ needs.publish.outputs.commit }}
+          fetch-depth: 0
           token: ${{ secrets.RELEASE_GH_TOKEN }}
 
       - uses: actions/setup-node@v7
@@ -136,11 +165,14 @@ jobs:
 
       # `v10` is an annotated tag. A fresh runner has no tagger identity, so
       # `git tag --message` fails after the package has already published.
-      - name: Push the unprefixed tag and the floating major tag
+      - name: Push the release tags and open the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_GH_TOKEN }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           node bin/push-extra-release-tags.js
+          node bin/create-github-release.js
 
   postrelease:
     needs: publish
