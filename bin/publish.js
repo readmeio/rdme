@@ -3,9 +3,11 @@
 // @ts-check
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 import { parse } from 'semver';
+
+import { isDirectRun } from './direct-run.js';
 
 /**
  * Decide how `changeset publish` should publish this ref.
@@ -73,8 +75,6 @@ function main() {
   execFileSync(process.execPath, args, { stdio: 'inherit', env: process.env });
 }
 
-const entry = process.argv[1];
-
-if (entry && import.meta.url === pathToFileURL(entry).href) {
+if (isDirectRun(import.meta.url)) {
   main();
 }

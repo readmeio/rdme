@@ -3,8 +3,8 @@
 // @ts-check
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
 
+import { isDirectRun } from './direct-run.js';
 import { getPublishPlan } from './publish.js';
 
 /**
@@ -122,6 +122,6 @@ function main() {
   console.log(`${pkg.name}@${pkg.version} ${publish ? `will publish ${commit}` : 'is already published or skipped'}`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isDirectRun(import.meta.url)) {
   main();
 }

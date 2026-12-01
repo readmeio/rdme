@@ -52,7 +52,7 @@ async function pushExtraReleaseTags() {
 
   await pushTagIfMissing(`v${pkg.version}`);
   await pushTagIfMissing(pkg.version);
-  await execFile(process.execPath, ['bin/set-major-version-tag.js', 'push']);
+  await execFile(process.execPath, ['bin/set-major-version-tag.js', 'push'], { stdio: 'inherit' });
 }
 
 try {
