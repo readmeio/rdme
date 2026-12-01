@@ -1,8 +1,57 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { changelogSection } from '../../bin/create-github-release.js';
-import { findVersionIntroducedCommit, isMissingFromRegistry, shouldPublishVersion } from '../../bin/prepare-publish.js';
+import {
+  findVersionIntroducedCommit,
+  isMissingFromRegistry,
+  shouldPublishVersion,
+  versionHistory,
+} from '../../bin/prepare-publish.js';
 import { getPublishPlan } from '../../bin/publish.js';
+
+/**
+ * @param {string} cwd
+ * @param {string[]} args
+ * @param {Record<string, string>} [env]
+ */
+function git(cwd, args, env = {}) {
+  return execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, ...env } }).trim();
+}
+
+/**
+ * @param {string} cwd
+ * @param {string} message
+ * @param {string} date
+ */
+function commit(cwd, message, date) {
+  git(cwd, ['add', '-A']);
+  git(cwd, ['commit', '-m', message], { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date });
+  return git(cwd, ['rev-parse', 'HEAD']);
+}
+
+/**
+ * The walk `versionHistory` used to do: every parent, newest first.
+ *
+ * @param {string} cwd
+ * @param {string} version
+ */
+function introducedWithoutFirstParent(cwd, version) {
+  const shas = git(cwd, ['rev-list', 'HEAD']).split('\n').filter(Boolean);
+  let introduced;
+
+  for (const sha of shas) {
+    const entryVersion = JSON.parse(git(cwd, ['show', `${sha}:package.json`])).version;
+    if (entryVersion !== version) break;
+    introduced = sha;
+  }
+
+  return introduced;
+}
 
 describe('findVersionIntroducedCommit', () => {
   it('returns the oldest commit that still has this version', () => {
@@ -23,6 +72,35 @@ describe('findVersionIntroducedCommit', () => {
     expect(() => findVersionIntroducedCommit('10.10.2', [{ sha: 'other', version: '10.10.1' }])).toThrow(
       'introduced 10.10.2',
     );
+  });
+});
+
+describe('versionHistory', () => {
+  it('keeps the release commit when a later merge has a newer parent on the old version', () => {
+    const cwd = mkdtempSync(path.join(tmpdir(), 'rdme-release-history-'));
+    git(cwd, ['init', '-b', 'main']);
+    git(cwd, ['config', 'user.email', 't@example.com']);
+    git(cwd, ['config', 'user.name', 't']);
+
+    writeFileSync(path.join(cwd, 'package.json'), '{"version":"10.10.2"}\n');
+    const base = commit(cwd, 'base', '2024-01-01T00:00:00Z');
+
+    writeFileSync(path.join(cwd, 'package.json'), '{"version":"11.0.0"}\n');
+    const release = commit(cwd, 'release', '2024-02-01T00:00:00Z');
+
+    git(cwd, ['checkout', '-q', '-b', 'feature', base]);
+    writeFileSync(path.join(cwd, 'feature.txt'), 'feature\n');
+    commit(cwd, 'feature', '2024-03-01T00:00:00Z');
+
+    git(cwd, ['checkout', '-q', 'main']);
+    git(cwd, ['merge', '--no-ff', 'feature', '-m', 'merge feature'], {
+      GIT_AUTHOR_DATE: '2024-04-01T00:00:00Z',
+      GIT_COMMITTER_DATE: '2024-04-01T00:00:00Z',
+    });
+    const merge = git(cwd, ['rev-parse', 'HEAD']);
+
+    expect(introducedWithoutFirstParent(cwd, '11.0.0')).toBe(merge);
+    expect(findVersionIntroducedCommit('11.0.0', versionHistory(cwd))).toBe(release);
   });
 });
 

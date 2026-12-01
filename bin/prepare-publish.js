@@ -8,8 +8,9 @@ import { isDirectRun } from './direct-run.js';
 import { getPublishPlan } from './publish.js';
 
 /**
- * Newest commit that introduced `version`. Later commits can contain code that
- * is not part of this release, so publish that commit instead of the branch tip.
+ * Oldest commit in a newest-first history that still has `version`.
+ * On a first-parent history this is the commit that introduced the version on
+ * the branch. Later commits can contain code that is not part of this release.
  *
  * @param {string} version
  * @param {{ sha: string, version: string }[]} historyNewestFirst
@@ -74,15 +75,25 @@ function npmHasVersion(name, version) {
   }
 }
 
-function versionHistory() {
-  const shas = execFileSync('git', ['rev-list', 'HEAD'], { encoding: 'utf8' }).trim().split('\n').filter(Boolean);
+/**
+ * First-parent history of HEAD, newest first, through the first commit whose
+ * version differs. `git rev-list` without `--first-parent` can visit a newer
+ * side-branch parent and stop before the release commit.
+ *
+ * @param {string} [cwd]
+ */
+export function versionHistory(cwd = process.cwd()) {
+  const shas = execFileSync('git', ['rev-list', '--first-parent', 'HEAD'], { cwd, encoding: 'utf8' })
+    .trim()
+    .split('\n')
+    .filter(Boolean);
   /** @type {{ sha: string, version: string }[]} */
   const history = [];
 
   for (const sha of shas) {
     let version;
     try {
-      version = JSON.parse(execFileSync('git', ['show', `${sha}:package.json`], { encoding: 'utf8' })).version;
+      version = JSON.parse(execFileSync('git', ['show', `${sha}:package.json`], { cwd, encoding: 'utf8' })).version;
     } catch {
       break;
     }
