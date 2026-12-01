@@ -31,7 +31,7 @@ describe('isDirectRun', () => {
       env: { ...process.env, GITHUB_REF: 'refs/heads/topic' },
     });
 
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain('Skipping prerelease version');
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Refusing to publish from refs/heads/topic');
   });
 });
