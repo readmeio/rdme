@@ -50,6 +50,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      issues: write
       pull-requests: write
     steps:
       - uses: actions/checkout@v7
@@ -69,7 +70,8 @@ jobs:
       # publishes. The combined `changesets/action` throws when `github-token`
       # differs from `GITHUB_TOKEN`. `@changesets/changelog-github` reads
       # `GITHUB_TOKEN` while `changeset version` writes the changelog.
-      - uses: changesets/action/version@v2
+      - id: version
+        uses: changesets/action/version@v2
         with:
           github-token: ${{ secrets.RELEASE_GH_TOKEN }}
           script: npm run release:version
@@ -77,6 +79,18 @@ jobs:
           pr-title: 'build(release): version packages'
         env:
           GITHUB_TOKEN: ${{ secrets.RELEASE_GH_TOKEN }}
+
+      # The version action has no label input. Adding a label uses the issues
+      # API, which `issues: write` grants to this job's GITHUB_TOKEN. `release`
+      # already exists on the repository. Apply it whenever this job creates or
+      # updates the pull request.
+      - name: Label the version pull request
+        if: steps.version.outputs.pr-number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.version.outputs.pr-number }}
+        run: gh pr edit "$PR_NUMBER" --add-label release
 
   # Publish whenever package.json's version is not on npm yet. This does not
   # wait for select-mode: an empty changeset makes that action return `none`,
