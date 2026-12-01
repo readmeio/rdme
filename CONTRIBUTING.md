@@ -26,7 +26,7 @@ bin/run.js openapi validate test/__fixtures__/ref-oas/petstore.json
 
 Your changes to the command code may make changes to [the command reference documents](./documentation/commands) — it is up to you whether you include those changes in your PR or if you let the release process take care of it. More information on that can be found in [`MAINTAINERS.md`](./MAINTAINERS.md).
 
-If the change should ship in the next stable release, run `npx changeset`, pick the semver bump, and commit the file it writes. Merging the pull request does not publish. A maintainer publishes by merging the Version Packages pull request.
+If the change should ship in the next stable release, run `npx changeset`, pick the semver bump, and commit the file it writes. Merging the pull request does not publish. A maintainer publishes by merging the release pull request (`build(release): vX.Y.Z`).
 
 ## ReadMe Development 🦉
 

@@ -69,7 +69,12 @@ jobs:
       # publishes. The combined `changesets/action` throws when `github-token`
       # differs from `GITHUB_TOKEN`. `@changesets/changelog-github` reads
       # `GITHUB_TOKEN` while `changeset version` writes the changelog.
-      - uses: changesets/action/version@v2
+      #
+      # `pr-title` is static, and this action writes it again on every update.
+      # The next step renames the pull request from the version this run just
+      # wrote, so a later bump replaces `v11.0.0` with `v11.1.0`.
+      - id: version
+        uses: changesets/action/version@v2
         with:
           github-token: ${{ secrets.RELEASE_GH_TOKEN }}
           script: npm run release:version
@@ -77,6 +82,13 @@ jobs:
           pr-title: 'build(release): version packages'
         env:
           GITHUB_TOKEN: ${{ secrets.RELEASE_GH_TOKEN }}
+
+      - name: Title the release pull request with the staged version
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_GH_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.version.outputs['pr-number'] }}
+        run: node bin/set-release-pr-title.js
 
   # Publish whenever package.json's version is not on npm yet. This does not
   # wait for select-mode: an empty changeset makes that action return `none`,
