@@ -81,7 +81,7 @@
     "json-schema-to-ts": "^3.1.1",
     "mime-types": "^3.0.1",
     "oas": "^38.3.1",
-    "oas-normalize": "^18.0.0",
+    "oas-normalize": "^19.0.0",
     "ora": "^9.4.1",
     "prompts": "^2.4.2",
     "remove-undefined-objects": "^9.0.0",
