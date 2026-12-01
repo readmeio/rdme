@@ -1,3 +1,17 @@
+## 11.0.0
+
+### Major Changes
+
+- [#1560](https://github.com/readmeio/rdme/pull/1560) [`b409fd9`](https://github.com/readmeio/rdme/commit/b409fd9ab275db3ef6f374b875e237dc488450ed) - Drop support for Node.js 20. Node.js 22.19 or newer is required.
+
+### Minor Changes
+
+- [#1561](https://github.com/readmeio/rdme/pull/1561) [`cc8861f`](https://github.com/readmeio/rdme/commit/cc8861f2a06ed6f2c7023d2e38a1e3694c76d7a9) - Bump OpenAPI tooling to resolve `$id` bundling issues.
+
+### Patch Changes
+
+- [#1560](https://github.com/readmeio/rdme/pull/1560) [`b409fd9`](https://github.com/readmeio/rdme/commit/b409fd9ab275db3ef6f374b875e237dc488450ed) - Migrating release process from Semantic Release to Changesets.
+
 ## 10.10.2
 
 [Compare with v10.10.1](https://github.com/readmeio/rdme/compare/v10.10.1...v10.10.2) (2026-12-01)
