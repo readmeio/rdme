@@ -7,9 +7,9 @@ describe('getPublishPlan', () => {
     expect(getPublishPlan('refs/heads/main', '10.10.2')).toStrictEqual({});
   });
 
-  it('refuses prereleases', () => {
+  it('skips prereleases without failing the release job', () => {
     expect(getPublishPlan('refs/heads/main', '10.10.2-next.1')).toStrictEqual({
-      error: 'Refusing to publish prerelease version 10.10.2-next.1.',
+      skip: 'Skipping prerelease version 10.10.2-next.1.',
     });
   });
 

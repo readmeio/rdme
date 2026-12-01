@@ -13,7 +13,7 @@ import { parse } from 'semver';
  *
  * @param {string | undefined} ref Git ref, such as `refs/heads/main`
  * @param {string} version `package.json` version
- * @returns {{ tag?: string, error?: string }}
+ * @returns {{ tag?: string, skip?: string, error?: string }}
  */
 export function getPublishPlan(ref, version) {
   const parsed = parse(version);
@@ -22,8 +22,9 @@ export function getPublishPlan(ref, version) {
     return { error: `Unable to parse version "${version}".` };
   }
 
+  // This job runs on every push. A prerelease is not a failed release.
   if (parsed.prerelease.length) {
-    return { error: `Refusing to publish prerelease version ${version}.` };
+    return { skip: `Skipping prerelease version ${version}.` };
   }
 
   if (ref === 'refs/heads/v9') {
@@ -54,6 +55,12 @@ function main() {
     // oxlint-disable-next-line no-console -- This file is a release executable.
     console.error(plan.error);
     process.exit(1);
+  }
+
+  if (plan.skip) {
+    // oxlint-disable-next-line no-console -- This file is a release executable.
+    console.log(plan.skip);
+    return;
   }
 
   const args = [fileURLToPath(new URL('../node_modules/@changesets/cli/bin.js', import.meta.url)), 'publish'];

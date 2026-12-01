@@ -4,11 +4,11 @@ Releases publish to GitHub and npm from `main`. The `v9` branch is only for the 
 
 ## Opening a release
 
-Merging a pull request does not publish. A change ships only when someone merges the **Version Packages** pull request.
+Merging a pull request does not publish a new version. A change ships only when someone merges the **Version Packages** pull request.
 
 1. The pull request that should ship includes a changeset (`npx changeset`). The file records the bump (`patch`, `minor`, or `major`) and the changelog sentence.
 2. After that pull request merges to `main`, the release workflow updates one open pull request titled `build(release): version packages`. That pull request bumps `package.json` and `package-lock.json`, writes `CHANGELOG.md`, rebuilds `dist-gha` and the command docs, and deletes the consumed changeset files. New changelog entries are inserted above the first heading that starts with a version (`## 10.10.2`). Keep that shape. A heading like `## [10.10.2](...)` is ignored, and the entry would be written further down the file.
-3. Merge the Version Packages pull request when the release should go out. The workflow then runs `npm publish` on the `latest` dist-tag through npm trusted publishing, pushes the `vX.Y.Z` tag, and opens the GitHub release.
+3. Merge the Version Packages pull request when the release should go out. The publish job runs on every push to `main` and `v9`. It publishes the current version through npm trusted publishing when that version is not already on npm, pushes the `vX.Y.Z` tag, and opens the GitHub release. A version already on npm is left as-is, so a later changeset does not skip an unpublished release.
 4. The same workflow also pushes the unprefixed tag (`10.10.2` as well as `v10.10.2`) and moves the floating `v10` tag. GitHub Action users should pin `readmeio/rdme@v10`.
 
 Dependency updates and other pull requests that should not release omit the changeset. `npx changeset --empty` records that the omission was intentional. An empty changeset does not open a version pull request on its own. It is removed the next time a release is versioned.

@@ -72,9 +72,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.RELEASE_GH_TOKEN }}
 
+  # Run on every push. A later changeset must not block a version that
+  # failed to publish. `changeset publish` skips versions already on npm.
   publish:
-    needs: select-mode
-    if: needs.select-mode.outputs.mode == 'publish'
     runs-on: ubuntu-latest
     outputs:
       published: ${{ steps.publish.outputs.published }}
