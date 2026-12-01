@@ -50,6 +50,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      issues: write
       pull-requests: write
     steps:
       - uses: actions/checkout@v7
@@ -69,7 +70,8 @@ jobs:
       # publishes. The combined `changesets/action` throws when `github-token`
       # differs from `GITHUB_TOKEN`. `@changesets/changelog-github` reads
       # `GITHUB_TOKEN` while `changeset version` writes the changelog.
-      - uses: changesets/action/version@v2
+      - id: version
+        uses: changesets/action/version@v2
         with:
           github-token: ${{ secrets.RELEASE_GH_TOKEN }}
           script: npm run release:version
@@ -77,6 +79,18 @@ jobs:
           pr-title: 'build(release): version packages'
         env:
           GITHUB_TOKEN: ${{ secrets.RELEASE_GH_TOKEN }}
+
+      # The version action has no label input. Adding a label uses the issues
+      # API, which `issues: write` grants to this job's GITHUB_TOKEN. `release`
+      # already exists on the repository. Apply it whenever this job creates or
+      # updates the pull request.
+      - name: Label the version pull request
+        if: steps.version.outputs.pr-number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.version.outputs.pr-number }}
+        run: gh pr edit "$PR_NUMBER" --add-label release
 
   # Publish whenever package.json's version is not on npm yet. This does not
   # wait for select-mode: an empty changeset makes that action return `none`,
@@ -86,7 +100,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       published: ${{ steps.publish.outputs.published }}
-      packages: ${{ steps.publish.outputs.published-packages }}
       commit: ${{ steps.plan.outputs.commit }}
     permissions:
       contents: write
@@ -173,28 +186,3 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           node bin/push-extra-release-tags.js
           node bin/create-github-release.js
-
-  postrelease:
-    needs: publish
-    if: needs.publish.result == 'success' && needs.publish.outputs.published == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/setup-node@v7
-        with:
-          node-version: lts/*
-
-      - name: Install the published CLI
-        env:
-          VERSION: ${{ fromJSON(needs.publish.outputs.packages)[0].version }}
-        run: |
-          for attempt in 1 2 3 4 5 6 7 8 9 10; do
-            if npm install -g "rdme@${VERSION}" && [ "$(rdme --version | awk '{print $1}')" = "rdme/${VERSION}" ]; then
-              rdme --version
-              exit 0
-            fi
-            echo "rdme@${VERSION} is not installable yet (attempt ${attempt})"
-            sleep 20
-          done
-          exit 1

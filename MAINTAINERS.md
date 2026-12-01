@@ -7,7 +7,7 @@ Releases publish to GitHub and npm from `main`. The `v9` branch is only for the 
 Merging a pull request does not publish a new version. A change ships only when someone merges the **Version Packages** pull request.
 
 1. The pull request that should ship includes a changeset (`npx changeset`). The file records the bump (`patch`, `minor`, or `major`) and the changelog sentence.
-2. After that pull request merges to `main`, the release workflow updates one open pull request titled `build(release): version packages`. That pull request bumps `package.json` and `package-lock.json`, writes `CHANGELOG.md`, rebuilds `dist-gha` and the command docs, and deletes the consumed changeset files. New changelog entries are inserted above the first heading that starts with a version (`## 10.10.2`). Keep that shape. A heading like `## [10.10.2](...)` is ignored, and the entry would be written further down the file.
+2. After that pull request merges to `main`, the release workflow updates one open pull request titled `build(release): version packages` and labels it `release`. That pull request bumps `package.json` and `package-lock.json`, writes `CHANGELOG.md`, rebuilds `dist-gha` and the command docs, and deletes the consumed changeset files. New changelog entries are inserted above the first heading that starts with a version (`## 10.10.2`). Keep that shape. A heading like `## [10.10.2](...)` is ignored, and the entry would be written further down the file.
 3. Merge the Version Packages pull request when the release should go out. Every push checks whether npm already has the version in `package.json`. If it does not, that version is published from the commit that introduced it, through npm trusted publishing. A later push, including one whose only changeset is empty, does not replace that commit and does not skip the unpublished version. The workflow then pushes the `vX.Y.Z` tag and opens the GitHub release.
 4. The same workflow also pushes the unprefixed tag (`10.10.2` as well as `v10.10.2`) and moves the floating `v10` tag. GitHub Action users should pin `readmeio/rdme@v10`.
 
@@ -23,7 +23,7 @@ After a publish, confirm the version was published by GitHub Actions:
 npm view rdme@<version> --json
 ```
 
-`_npmUser.name` should be `GitHub Actions`, and `dist.attestations` should be present. The post-release job retries `npm install -g rdme@<version>` until the registry is serving it.
+`_npmUser.name` should be `GitHub Actions`, and `dist.attestations` should be present.
 
 You can still edit the GitHub release notes after they are created.
 
