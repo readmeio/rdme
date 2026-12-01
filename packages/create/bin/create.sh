@@ -1,1 +1,1 @@
-npx rdme@next openapi --github
+npx rdme openapi --github
