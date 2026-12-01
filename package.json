@@ -82,7 +82,7 @@
     "mime-types": "^3.0.1",
     "oas": "^40.0.0",
     "oas-normalize": "^19.0.0",
-    "ora": "^9.4.1",
+    "ora": "^10.0.0",
     "prompts": "^2.4.2",
     "remove-undefined-objects": "^9.0.0",
     "semver": "^7.8.5",
