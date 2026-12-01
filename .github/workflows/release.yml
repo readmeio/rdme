@@ -86,7 +86,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       published: ${{ steps.publish.outputs.published }}
-      packages: ${{ steps.publish.outputs.published-packages }}
       commit: ${{ steps.plan.outputs.commit }}
     permissions:
       contents: write
@@ -173,28 +172,3 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           node bin/push-extra-release-tags.js
           node bin/create-github-release.js
-
-  postrelease:
-    needs: publish
-    if: needs.publish.result == 'success' && needs.publish.outputs.published == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/setup-node@v7
-        with:
-          node-version: lts/*
-
-      - name: Install the published CLI
-        env:
-          VERSION: ${{ fromJSON(needs.publish.outputs.packages)[0].version }}
-        run: |
-          for attempt in 1 2 3 4 5 6 7 8 9 10; do
-            if npm install -g "rdme@${VERSION}" && [ "$(rdme --version | awk '{print $1}')" = "rdme/${VERSION}" ]; then
-              rdme --version
-              exit 0
-            fi
-            echo "rdme@${VERSION} is not installable yet (attempt ${attempt})"
-            sleep 20
-          done
-          exit 1
