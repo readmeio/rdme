@@ -1,3 +1,19 @@
+## 11.0.1
+
+### Patch Changes
+
+- [#1566](https://github.com/readmeio/rdme/pull/1566) [`4eaca0e`](https://github.com/readmeio/rdme/commit/4eaca0ee01f8dfa5e7643efb94cee6b6dc3e3f48) - chore(deps-dev): bump the minor-development-deps group across 1 directory with 9 updates
+
+- [#1568](https://github.com/readmeio/rdme/pull/1568) [`ada655c`](https://github.com/readmeio/rdme/commit/ada655ceb802771da6559e79f0762ab7fb906430) - chore(deps): bump ora from 9.4.1 to 10.0.0
+
+- [#1569](https://github.com/readmeio/rdme/pull/1569) [`64c5b68`](https://github.com/readmeio/rdme/commit/64c5b684d4d52c7eb92f1d4190baa2cc99cb3fa5) - chore(deps-dev): bump @readme/oas-examples from 8.2.2 to 9.0.0
+
+- [#1582](https://github.com/readmeio/rdme/pull/1582) [`a6b5c9f`](https://github.com/readmeio/rdme/commit/a6b5c9fbdad4cb0a22a22a73239812953e540705) - Update `oclif` dependencies to their latest releases.
+
+- [#1576](https://github.com/readmeio/rdme/pull/1576) [`a528c5f`](https://github.com/readmeio/rdme/commit/a528c5fdc81d543b8f49ceb570d7ecb68faa1567) - chore(deps-dev): bump cross-spawn from 7.0.6 to 7.1.2
+
+- [#1577](https://github.com/readmeio/rdme/pull/1577) [`3f4cc54`](https://github.com/readmeio/rdme/commit/3f4cc548b38983514e1b49515016cb96d84a9061) - chore(deps): bump the minor-production-deps group across 1 directory with 6 updates
+
 ## 11.0.0
 
 ### Major Changes
