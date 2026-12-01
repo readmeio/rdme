@@ -23,7 +23,7 @@ After a publish, confirm the version was published by GitHub Actions:
 npm view rdme@<version> --json
 ```
 
-`_npmUser.name` should be `GitHub Actions`, and `dist.attestations` should be present. The post-release job retries `npm install -g rdme@<version>` until the registry is serving it.
+`_npmUser.name` should be `GitHub Actions`, and `dist.attestations` should be present.
 
 You can still edit the GitHub release notes after they are created.
 
