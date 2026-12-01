@@ -102,7 +102,7 @@
     "@commitlint/config-conventional": "^21.2.0",
     "@oclif/test": "^5.0.3",
     "@readme/better-ajv-errors": "^2.3.2",
-    "@readme/oas-examples": "^8.2.2",
+    "@readme/oas-examples": "^9.0.0",
     "@readme/oxlint-config": "^15.0.10",
     "@rollup/plugin-commonjs": "^29.0.3",
     "@rollup/plugin-json": "^6.0.0",
