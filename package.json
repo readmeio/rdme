@@ -1,6 +1,6 @@
 {
   "name": "rdme",
-  "version": "10.10.2",
+  "version": "11.0.0",
   "description": "ReadMe's official CLI and GitHub Action.",
   "keywords": [
     "api",
