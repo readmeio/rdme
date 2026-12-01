@@ -1,7 +1,5 @@
 #!/usr/bin/env node
-import stringArgv from 'string-argv';
-
-import { normalizeStringArgvForGha } from '../dist/lib/normalizeStringArgvForGha.js';
+import { parseGhaArgv } from '../dist/lib/parseGhaArgv.js';
 import { writeCommandResult } from '../dist/lib/workflowCommands.js';
 
 async function main() {
@@ -16,7 +14,7 @@ async function main() {
   const { execute } = await import('@oclif/core');
   const opts = { dir: import.meta.url };
   if (process.env.INPUT_RDME) {
-    opts.args = normalizeStringArgvForGha(stringArgv(process.env.INPUT_RDME));
+    opts.args = parseGhaArgv(process.env.INPUT_RDME);
   }
   await execute(opts).then(msg => {
     if (msg && typeof msg === 'string') {
