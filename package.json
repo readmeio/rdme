@@ -96,7 +96,7 @@
     "unzipper": "^0.12.3"
   },
   "devDependencies": {
-    "@changesets/changelog-github": "^1.0.1",
+    "@changesets/changelog-github": "^2.0.0",
     "@changesets/cli": "^3.0.3",
     "@commitlint/cli": "^21.2.0",
     "@commitlint/config-conventional": "^21.2.0",
