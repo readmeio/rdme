@@ -15,8 +15,6 @@ Dependency updates and other pull requests that should not release omit the chan
 
 The workflow file must stay `.github/workflows/release.yml`. Trusted publishing is bound to that filename. The publish job is the only job with `id-token: write`. It must not set `NPM_TOKEN`, `NODE_AUTH_TOKEN`, or `registry-url` on `actions/setup-node`, and it must not use a GitHub Environment. Provenance is attached automatically.
 
-`@changesets/cli` requires Node 22.11 or newer. The release workflow runs on Node 24. The current Node 24 release ships npm 11.5.1 or newer, which trusted publishing requires. The package requires Node 22.19 or newer.
-
 After a publish, confirm the version was published by GitHub Actions:
 
 ```sh
