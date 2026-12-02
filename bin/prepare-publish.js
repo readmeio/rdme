@@ -4,7 +4,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 
-import { parse } from 'semver';
+import { compare, parse } from 'semver';
 
 import { isDirectRun } from './direct-run.js';
 import { getPublishPlan } from './publish.js';
@@ -76,26 +76,53 @@ export function isReleaseMissing(result) {
 }
 
 /**
+ * Whether to move the floating major tag onto this release commit.
+ * A missing tag is created. A tag that already points at a newer version stays
+ * there, and so does a tag whose version cannot be read: a rerun of an older
+ * release, or a failed lookup, must not roll `vN` backward.
+ * The same version is moved when it points at a commit other than the one that
+ * introduced the release.
+ *
+ * @param {{ version: string, commit: string, remoteCommit: string, remoteVersion: string }} state
+ * `remoteCommit` and `remoteVersion` are empty when the tag is absent.
+ */
+export function shouldMoveMajorTag(state) {
+  if (!state.remoteCommit) return true;
+
+  const current = parse(state.version);
+  const remote = parse(state.remoteVersion);
+  if (!current || !remote) return false;
+  if (compare(remote, current) > 0) return false;
+  if (compare(remote, current) < 0) return true;
+  return state.remoteCommit !== state.commit;
+}
+
+/**
  * Whether the tags job should still create the GitHub tag and release.
  * npm already having the version does not do that work. A retry after a
  * successful publish and a failed tags job has to be able to finish it.
- * Omit `majorTagCommit` when this ref does not move the floating major tag.
- * Pass `''` when that tag should exist and does not.
+ * Omit `majorTag` when this ref does not move the floating major tag.
  *
  * @param {{
  *   plan: { error?: string, skip?: string },
+ *   version: string,
  *   commit: string,
  *   hasVersionTag: boolean,
  *   hasPrefixedTag: boolean,
  *   hasRelease: boolean,
- *   majorTagCommit?: string,
+ *   majorTag?: { commit: string, version: string },
  * }} state
  */
 export function shouldFinishRelease(state) {
   if (state.plan.error || state.plan.skip) return false;
   if (!state.hasVersionTag || !state.hasPrefixedTag || !state.hasRelease) return true;
-  if (state.majorTagCommit !== undefined && state.majorTagCommit !== state.commit) return true;
-  return false;
+  if (!state.majorTag) return false;
+  return shouldMoveMajorTag({
+    version: state.version,
+    commit: state.commit,
+    remoteCommit: state.majorTag.commit,
+    remoteVersion: state.majorTag.version,
+  });
 }
 
 /**
@@ -181,8 +208,31 @@ function listTagCommits(tags) {
 }
 
 /**
- * @param {string} tag
+ * Package version at `commit`, or `''` when that commit cannot be read.
+ * A newer release is not an ancestor of an older workflow rerun, so the commit
+ * is fetched when it is absent locally. A failed fetch stays unknown rather
+ * than looking like a missing tag.
+ *
+ * @param {string} commit
  */
+function packageVersionAt(commit) {
+  const read = () => {
+    const version = JSON.parse(execFileSync('git', ['show', `${commit}:package.json`], { encoding: 'utf8' })).version;
+    return typeof version === 'string' ? version : '';
+  };
+
+  try {
+    return read();
+  } catch {
+    try {
+      execFileSync('git', ['fetch', '--depth', '1', 'origin', commit], { stdio: 'ignore' });
+      return read();
+    } catch {
+      return '';
+    }
+  }
+}
+
 function githubReleaseExists(tag) {
   try {
     execFileSync('gh', ['release', 'view', tag], {
@@ -229,18 +279,22 @@ function releaseStillNeeded(plan, ref, version, commit) {
 
   try {
     const tags = listTagCommits(names);
+    const remoteCommit = major ? (tags[major] ?? '') : '';
     return shouldFinishRelease({
       plan,
+      version,
       commit,
       hasVersionTag: tags[version] !== '',
       hasPrefixedTag: tags[`v${version}`] !== '',
       hasRelease: githubReleaseExists(`v${version}`),
-      ...(major ? { majorTagCommit: tags[major] ?? '' } : {}),
+      ...(major
+        ? { majorTag: { commit: remoteCommit, version: remoteCommit ? packageVersionAt(remoteCommit) : '' } }
+        : {}),
     });
   } catch (error) {
-    // A lookup failure must not skip the tags job. The tag and release scripts
-    // are safe to run again: existing version tags and GitHub releases are left
-    // in place, and the floating major tag is moved onto this release commit.
+    // A lookup failure must not skip the tags job. Existing version tags and
+    // GitHub releases are left in place. The major-tag script will not move
+    // `vN` onto an older release, so this retry cannot roll that tag back.
     // oxlint-disable-next-line no-console -- This file is a release executable.
     console.error('Unable to confirm the GitHub tag and release. The tags job will run.');
     // oxlint-disable-next-line no-console -- This file is a release executable.

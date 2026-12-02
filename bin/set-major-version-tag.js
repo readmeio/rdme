@@ -8,7 +8,50 @@ import { parse } from 'semver';
 
 import pkg from '../package.json' with { type: 'json' };
 
+import { isDirectRun } from './direct-run.js';
+import { shouldMoveMajorTag, tagPointsAt } from './prepare-publish.js';
+
 const execFile = promisify(unpromisifiedExecFile);
+
+/**
+ * @param {string} commit
+ */
+async function packageVersionAt(commit) {
+  const read = async () => {
+    const { stdout } = await execFile('git', ['show', `${commit}:package.json`], { encoding: 'utf8' });
+    const version = JSON.parse(stdout).version;
+    return typeof version === 'string' ? version : '';
+  };
+
+  try {
+    return await read();
+  } catch {
+    try {
+      await execFile('git', ['fetch', '--depth', '1', 'origin', commit]);
+      return await read();
+    } catch {
+      return '';
+    }
+  }
+}
+
+/**
+ * Where the remote floating tag points, including the package version at that
+ * commit. An empty commit means the tag is absent. An empty version means the
+ * tag exists but its package version could not be read, which must not be
+ * treated as a missing tag.
+ *
+ * @param {string} tag
+ */
+async function remoteMajorTag(tag) {
+  const { stdout } = await execFile('git', ['ls-remote', 'origin', `refs/tags/${tag}`, `refs/tags/${tag}^{}`], {
+    encoding: 'utf8',
+  });
+  const commit = tagPointsAt(stdout, tag);
+  if (!commit) return { commit: '', version: '' };
+
+  return { commit, version: await packageVersionAt(commit) };
+}
 
 /**
  * Runs command and logs all output
@@ -68,6 +111,22 @@ async function setMajorVersionTag() {
       return;
     }
 
+    const head = (await execFile('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' })).stdout.toString().trim();
+    const remote = await remoteMajorTag(majorTag);
+
+    if (
+      !shouldMoveMajorTag({
+        version: pkg.version,
+        commit: head,
+        remoteCommit: remote.commit,
+        remoteVersion: remote.version,
+      })
+    ) {
+      // oxlint-disable-next-line no-console -- This is in an executable.
+      console.log(`Leaving ${majorTag} in place`);
+      return;
+    }
+
     await runGitCmd(['tag', majorTag, '--force', '--message', `Top-level tag pointing to ${parsedVersion.version}`]);
 
     const args = process.argv.slice(2);
@@ -91,4 +150,6 @@ async function setMajorVersionTag() {
   }
 }
 
-await setMajorVersionTag();
+if (isDirectRun(import.meta.url)) {
+  await setMajorVersionTag();
+}

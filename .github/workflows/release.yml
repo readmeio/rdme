@@ -131,7 +131,12 @@ jobs:
 
       - run: npm ci
 
+      # `gh` does not receive GITHUB_TOKEN unless the step sets it. Without
+      # this, `gh release view` fails on a fresh runner and a finished release
+      # looks unfinished, so the tags job runs on every push.
       - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: node bin/prepare-publish.js
 
       - name: Check out the commit that introduced this version
