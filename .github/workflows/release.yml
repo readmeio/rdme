@@ -110,8 +110,10 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     outputs:
-      published: ${{ steps.publish.outputs.published }}
       commit: ${{ steps.plan.outputs.commit }}
+      # npm already having this version does not mean the GitHub tag and release
+      # exist. `finish` stays true until they do, including on a retry.
+      finish: ${{ steps.plan.outputs.finish }}
     permissions:
       contents: write
       id-token: write
@@ -169,7 +171,11 @@ jobs:
 
   tags:
     needs: publish
-    if: needs.publish.result == 'success' && needs.publish.outputs.published == 'true'
+    # `published` is empty when this run skips npm because the version is already
+    # there, which is also what a retry looks like after npm succeeded and this
+    # job failed. `finish` is decided from the tag and GitHub release, not from
+    # whether this run called npm.
+    if: needs.publish.result == 'success' && needs.publish.outputs.finish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -9,7 +9,11 @@ import { changelogSection } from '../../bin/create-github-release.js';
 import {
   findVersionIntroducedCommit,
   isMissingFromRegistry,
+  isReleaseMissing,
+  majorTagToMove,
+  shouldFinishRelease,
   shouldPublishVersion,
+  tagPointsAt,
   versionHistory,
 } from '../../bin/prepare-publish.js';
 import { getPublishPlan } from '../../bin/publish.js';
@@ -122,6 +126,89 @@ describe('isMissingFromRegistry', () => {
   it('recognizes the npm view 404', () => {
     expect(isMissingFromRegistry({ status: 1, stderr: 'npm error code E404\n', stdout: '' })).toBe(true);
     expect(isMissingFromRegistry({ status: 1, stderr: 'npm error code EAI_AGAIN\n', stdout: '' })).toBe(false);
+  });
+});
+
+describe('tagPointsAt', () => {
+  const stdout = [
+    'aaa\trefs/tags/11.0.1',
+    'bbb\trefs/tags/v11',
+    'ccc\trefs/tags/v11^{}',
+    'ccc\trefs/tags/v11.0.1',
+  ].join('\n');
+
+  it('reads a lightweight tag as the commit it points at', () => {
+    expect(tagPointsAt(stdout, '11.0.1')).toBe('aaa');
+    expect(tagPointsAt(stdout, 'v11.0.1')).toBe('ccc');
+  });
+
+  it('uses the peeled commit for an annotated tag', () => {
+    expect(tagPointsAt(stdout, 'v11')).toBe('ccc');
+  });
+
+  it('returns an empty string when the tag is absent', () => {
+    expect(tagPointsAt(stdout, 'v11.0.2')).toBe('');
+  });
+});
+
+describe('isReleaseMissing', () => {
+  it('recognizes a missing GitHub release', () => {
+    expect(isReleaseMissing({ status: 1, stderr: 'release not found\n', stdout: '' })).toBe(true);
+    expect(isReleaseMissing({ status: 1, stderr: 'HTTP 401: Bad credentials\n', stdout: '' })).toBe(false);
+  });
+});
+
+describe('majorTagToMove', () => {
+  it('moves the floating major tag from main', () => {
+    expect(majorTagToMove('refs/heads/main', '11.0.1')).toBe('v11');
+  });
+
+  it('leaves the tag alone on v9 and for a 9.x version', () => {
+    expect(majorTagToMove('refs/heads/v9', '9.2.4')).toBeUndefined();
+    expect(majorTagToMove('refs/heads/main', '9.2.4')).toBeUndefined();
+  });
+});
+
+describe('shouldFinishRelease', () => {
+  const ready = {
+    plan: {},
+    commit: 'release',
+    hasVersionTag: true,
+    hasPrefixedTag: true,
+    hasRelease: true,
+    majorTagCommit: 'release',
+  };
+
+  it('finishes when the version tag, prefixed tag, or GitHub release is missing', () => {
+    expect(shouldFinishRelease({ ...ready, hasVersionTag: false })).toBe(true);
+    expect(shouldFinishRelease({ ...ready, hasPrefixedTag: false })).toBe(true);
+    expect(shouldFinishRelease({ ...ready, hasRelease: false })).toBe(true);
+  });
+
+  it('finishes when the floating major tag is missing or points at another commit', () => {
+    expect(shouldFinishRelease({ ...ready, majorTagCommit: '' })).toBe(true);
+    expect(shouldFinishRelease({ ...ready, majorTagCommit: 'older' })).toBe(true);
+  });
+
+  it('stops once every release artifact is on the release commit', () => {
+    expect(shouldFinishRelease(ready)).toBe(false);
+  });
+
+  it('does not require a floating major tag when this ref does not move one', () => {
+    expect(
+      shouldFinishRelease({
+        plan: {},
+        commit: 'release',
+        hasVersionTag: true,
+        hasPrefixedTag: true,
+        hasRelease: true,
+      }),
+    ).toBe(false);
+  });
+
+  it('does not finish a skipped or refused release', () => {
+    expect(shouldFinishRelease({ ...ready, hasRelease: false, plan: { skip: 'prerelease' } })).toBe(false);
+    expect(shouldFinishRelease({ ...ready, hasRelease: false, plan: { error: 'refused' } })).toBe(false);
   });
 });
 
