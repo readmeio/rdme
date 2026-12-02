@@ -10,11 +10,8 @@ import {
   findVersionIntroducedCommit,
   isMissingFromRegistry,
   isReleaseMissing,
-  majorTagToMove,
   shouldFinishRelease,
-  shouldMoveMajorTag,
   shouldPublishVersion,
-  tagPointsAt,
   versionHistory,
 } from '../../bin/prepare-publish.js';
 import { getPublishPlan } from '../../bin/publish.js';
@@ -130,65 +127,10 @@ describe('isMissingFromRegistry', () => {
   });
 });
 
-describe('tagPointsAt', () => {
-  const stdout = [
-    'aaa\trefs/tags/11.0.1',
-    'bbb\trefs/tags/v11',
-    'ccc\trefs/tags/v11^{}',
-    'ccc\trefs/tags/v11.0.1',
-  ].join('\n');
-
-  it('reads a lightweight tag as the commit it points at', () => {
-    expect(tagPointsAt(stdout, '11.0.1')).toBe('aaa');
-    expect(tagPointsAt(stdout, 'v11.0.1')).toBe('ccc');
-  });
-
-  it('uses the peeled commit for an annotated tag', () => {
-    expect(tagPointsAt(stdout, 'v11')).toBe('ccc');
-  });
-
-  it('returns an empty string when the tag is absent', () => {
-    expect(tagPointsAt(stdout, 'v11.0.2')).toBe('');
-  });
-});
-
 describe('isReleaseMissing', () => {
   it('recognizes a missing GitHub release', () => {
     expect(isReleaseMissing({ status: 1, stderr: 'release not found\n', stdout: '' })).toBe(true);
     expect(isReleaseMissing({ status: 1, stderr: 'HTTP 401: Bad credentials\n', stdout: '' })).toBe(false);
-  });
-});
-
-describe('majorTagToMove', () => {
-  it('moves the floating major tag from main', () => {
-    expect(majorTagToMove('refs/heads/main', '11.0.1')).toBe('v11');
-  });
-
-  it('leaves the tag alone on v9 and for a 9.x version', () => {
-    expect(majorTagToMove('refs/heads/v9', '9.2.4')).toBeUndefined();
-    expect(majorTagToMove('refs/heads/main', '9.2.4')).toBeUndefined();
-  });
-});
-
-describe('shouldMoveMajorTag', () => {
-  const current = { version: '11.0.1', commit: 'release' };
-
-  it('creates a missing floating tag', () => {
-    expect(shouldMoveMajorTag({ ...current, remoteCommit: '', remoteVersion: '' })).toBe(true);
-  });
-
-  it('moves the tag forward from an older version and onto the release commit', () => {
-    expect(shouldMoveMajorTag({ ...current, remoteCommit: 'older', remoteVersion: '11.0.0' })).toBe(true);
-    expect(shouldMoveMajorTag({ ...current, remoteCommit: 'later', remoteVersion: '11.0.1' })).toBe(true);
-  });
-
-  it('leaves a newer tag and an already correct tag in place', () => {
-    expect(shouldMoveMajorTag({ ...current, remoteCommit: 'newer', remoteVersion: '11.0.2' })).toBe(false);
-    expect(shouldMoveMajorTag({ ...current, remoteCommit: 'release', remoteVersion: '11.0.1' })).toBe(false);
-  });
-
-  it('does not move when the remote version cannot be read', () => {
-    expect(shouldMoveMajorTag({ ...current, remoteCommit: 'somewhere', remoteVersion: '' })).toBe(false);
   });
 });
 
@@ -200,7 +142,7 @@ describe('shouldFinishRelease', () => {
     hasVersionTag: true,
     hasPrefixedTag: true,
     hasRelease: true,
-    majorTag: { commit: 'release', version: '11.0.1' },
+    majorTag: { kind: 'present' as const, commit: 'release', version: '11.0.1' },
   };
 
   it('finishes when the version tag, prefixed tag, or GitHub release is missing', () => {
@@ -210,13 +152,23 @@ describe('shouldFinishRelease', () => {
   });
 
   it('finishes when the floating major tag is missing or points at an older version', () => {
-    expect(shouldFinishRelease({ ...ready, majorTag: { commit: '', version: '' } })).toBe(true);
-    expect(shouldFinishRelease({ ...ready, majorTag: { commit: 'older', version: '11.0.0' } })).toBe(true);
+    expect(shouldFinishRelease({ ...ready, majorTag: { kind: 'missing' } })).toBe(true);
+    expect(
+      shouldFinishRelease({
+        ...ready,
+        majorTag: { kind: 'present', commit: 'older', version: '11.0.0' },
+      }),
+    ).toBe(true);
   });
 
   it('does not finish a release whose floating tag already points at a newer version', () => {
-    expect(shouldFinishRelease({ ...ready, majorTag: { commit: 'newer', version: '11.0.2' } })).toBe(false);
-    expect(shouldFinishRelease({ ...ready, majorTag: { commit: 'somewhere', version: '' } })).toBe(false);
+    expect(
+      shouldFinishRelease({
+        ...ready,
+        majorTag: { kind: 'present', commit: 'newer', version: '11.0.2' },
+      }),
+    ).toBe(false);
+    expect(shouldFinishRelease({ ...ready, majorTag: { kind: 'unreadable', commit: 'somewhere' } })).toBe(false);
   });
 
   it('stops once every release artifact is on the release commit', () => {
@@ -227,6 +179,7 @@ describe('shouldFinishRelease', () => {
     expect(
       shouldFinishRelease({
         plan: {},
+        version: '9.2.4',
         commit: 'release',
         hasVersionTag: true,
         hasPrefixedTag: true,

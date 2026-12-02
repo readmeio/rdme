@@ -3,6 +3,9 @@ name: Release
 # Keep this filename. npm trusted publishing is bound to `release.yml`.
 # Do not rename it, add a GitHub Environment, set `registry-url` on setup-node,
 # or set `NPM_TOKEN` / `NODE_AUTH_TOKEN`. Provenance is attached automatically.
+#
+# Node 24. The current 24 release ships npm 11.5.1 or newer, which trusted
+# publishing requires. `24` installs that current release.
 on:
   push:
     branches:
@@ -31,10 +34,10 @@ jobs:
         with:
           persist-credentials: false
 
-      # `@changesets/cli` requires Node ^22.11.
+      # `@changesets/cli` requires Node 22.11 or newer. This workflow uses Node 24.
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - run: npm ci
@@ -61,7 +64,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - run: npm ci
@@ -125,7 +128,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           # Release builds should not reuse a package cache.
           package-manager-cache: false
 
@@ -147,24 +150,8 @@ jobs:
         if: steps.plan.outputs.publish == 'true'
         run: npm ci
 
-      # Node 22 ships npm 10. Trusted publishing needs npm 11.5.1 or newer.
-      - name: Install npm 11 for trusted publishing
-        if: steps.plan.outputs.publish == 'true'
-        run: |
-          npm install -g npm@11
-          node --input-type=module -e "
-            import { execFileSync } from 'node:child_process';
-            import semver from 'semver';
-            const version = execFileSync('npm', ['--version'], { encoding: 'utf8' }).trim();
-            if (!semver.gte(version, '11.5.1')) {
-              console.error('npm ' + version + ' is too old for trusted publishing');
-              process.exit(1);
-            }
-            console.log('npm ' + version);
-          "
-
-      # Tags are pushed from the release commit in the next job. This action
-      # would otherwise tag github.sha, which can be a later commit.
+      # The next job tags the release commit. This action would otherwise tag
+      # github.sha, which can be a later commit.
       - id: publish
         if: steps.plan.outputs.publish == 'true'
         uses: changesets/action/publish@v2
@@ -185,31 +172,19 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Stay on the workflow commit so these scripts are the ones from this run.
+      # They tag the commit that introduced the version, which can be an ancestor.
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.publish.outputs.commit }}
           fetch-depth: 0
           token: ${{ secrets.RELEASE_GH_TOKEN }}
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - run: npm ci
-
-      # The checkout above is the commit that introduced the version. That
-      # commit can predate the guard in `set-major-version-tag.js`. A repair
-      # must run the writer from this workflow, or it force-pushes `vN` with
-      # the old script. `package.json` stays on the release commit.
-      - name: Use the major-tag writer from this workflow
-        run: |
-          git fetch --depth 1 origin ${{ github.sha }}
-          git checkout ${{ github.sha }} -- \
-            bin/direct-run.js \
-            bin/prepare-publish.js \
-            bin/publish.js \
-            bin/set-major-version-tag.js
 
       # `v10` is an annotated tag. A fresh runner has no tagger identity, so
       # `git tag --message` fails after the package has already published.
@@ -219,5 +194,5 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          node bin/push-extra-release-tags.js
-          node bin/create-github-release.js
+          node bin/push-extra-release-tags.js "${{ needs.publish.outputs.commit }}"
+          node bin/create-github-release.js "${{ needs.publish.outputs.commit }}"

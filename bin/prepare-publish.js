@@ -4,9 +4,14 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 
-import { compare, parse } from 'semver';
-
 import { isDirectRun } from './direct-run.js';
+import {
+  describeRemoteMajorTag,
+  majorTagToMove,
+  packageVersionAt,
+  shouldMoveMajorTag,
+  tagPointsAt,
+} from './major-version-tag.js';
 import { getPublishPlan } from './publish.js';
 
 /**
@@ -46,55 +51,12 @@ export function shouldPublishVersion(plan, version, publishedVersions) {
 }
 
 /**
- * Commit a tag points at, from `git ls-remote --tags` output.
- * Annotated tags also have a peeled `refs/tags/<tag>^{}` line. That line is the
- * commit. Lightweight tags only have the tag line, and its SHA is the commit.
- *
- * @param {string} stdout
- * @param {string} tag
- * @returns {string} commit SHA, or `''` when the tag is absent
- */
-export function tagPointsAt(stdout, tag) {
-  /** @type {Map<string, string>} */
-  const refs = new Map();
-
-  for (const line of stdout.split('\n')) {
-    const [sha, ref] = line.trim().split(/\s+/);
-    if (sha && ref) refs.set(ref, sha);
-  }
-
-  return refs.get(`refs/tags/${tag}^{}`) || refs.get(`refs/tags/${tag}`) || '';
-}
-
-/**
  * `gh release view` exits 1 with `release not found` when the release is absent.
  *
  * @param {{ status: number | null, stderr?: string, stdout?: string }} result
  */
 export function isReleaseMissing(result) {
   return result.status === 1 && /release not found/i.test(`${result.stderr ?? ''}\n${result.stdout ?? ''}`);
-}
-
-/**
- * Whether to move the floating major tag onto this release commit.
- * A missing tag is created. A tag that already points at a newer version stays
- * there, and so does a tag whose version cannot be read: a rerun of an older
- * release, or a failed lookup, must not roll `vN` backward.
- * The same version is moved when it points at a commit other than the one that
- * introduced the release.
- *
- * @param {{ version: string, commit: string, remoteCommit: string, remoteVersion: string }} state
- * `remoteCommit` and `remoteVersion` are empty when the tag is absent.
- */
-export function shouldMoveMajorTag(state) {
-  if (!state.remoteCommit) return true;
-
-  const current = parse(state.version);
-  const remote = parse(state.remoteVersion);
-  if (!current || !remote) return false;
-  if (compare(remote, current) > 0) return false;
-  if (compare(remote, current) < 0) return true;
-  return state.remoteCommit !== state.commit;
 }
 
 /**
@@ -110,19 +72,14 @@ export function shouldMoveMajorTag(state) {
  *   hasVersionTag: boolean,
  *   hasPrefixedTag: boolean,
  *   hasRelease: boolean,
- *   majorTag?: { commit: string, version: string },
+ *   majorTag?: import('./major-version-tag.js').RemoteMajorTag,
  * }} state
  */
 export function shouldFinishRelease(state) {
   if (state.plan.error || state.plan.skip) return false;
   if (!state.hasVersionTag || !state.hasPrefixedTag || !state.hasRelease) return true;
   if (!state.majorTag) return false;
-  return shouldMoveMajorTag({
-    version: state.version,
-    commit: state.commit,
-    remoteCommit: state.majorTag.commit,
-    remoteVersion: state.majorTag.version,
-  });
+  return shouldMoveMajorTag(state.version, state.commit, state.majorTag);
 }
 
 /**
@@ -207,32 +164,6 @@ function listTagCommits(tags) {
   return Object.fromEntries(tags.map(tag => [tag, tagPointsAt(stdout, tag)]));
 }
 
-/**
- * Package version at `commit`, or `''` when that commit cannot be read.
- * A newer release is not an ancestor of an older workflow rerun, so the commit
- * is fetched when it is absent locally. A failed fetch stays unknown rather
- * than looking like a missing tag.
- *
- * @param {string} commit
- */
-function packageVersionAt(commit) {
-  const read = () => {
-    const version = JSON.parse(execFileSync('git', ['show', `${commit}:package.json`], { encoding: 'utf8' })).version;
-    return typeof version === 'string' ? version : '';
-  };
-
-  try {
-    return read();
-  } catch {
-    try {
-      execFileSync('git', ['fetch', '--depth', '1', 'origin', commit], { stdio: 'ignore' });
-      return read();
-    } catch {
-      return '';
-    }
-  }
-}
-
 function githubReleaseExists(tag) {
   try {
     execFileSync('gh', ['release', 'view', tag], {
@@ -253,28 +184,14 @@ function githubReleaseExists(tag) {
 }
 
 /**
- * The floating major tag is only moved from `main`, and `v9` is a branch.
- * This matches `bin/set-major-version-tag.js`.
- *
- * @param {string | undefined} ref
- * @param {string} version
- */
-export function majorTagToMove(ref, version) {
-  if (ref !== 'refs/heads/main') return;
-
-  const parsed = parse(version);
-  if (!parsed || parsed.major === 9) return;
-  return `v${parsed.major}`;
-}
-
-/**
  * @param {{ error?: string, skip?: string }} plan
  * @param {string | undefined} ref
  * @param {string} version
  * @param {string} commit
  */
 function releaseStillNeeded(plan, ref, version, commit) {
-  const major = majorTagToMove(ref, version);
+  const decision = majorTagToMove(ref, version);
+  const major = 'tag' in decision ? decision.tag : undefined;
   const names = [`v${version}`, version, ...(major ? [major] : [])];
 
   try {
@@ -288,7 +205,7 @@ function releaseStillNeeded(plan, ref, version, commit) {
       hasPrefixedTag: tags[`v${version}`] !== '',
       hasRelease: githubReleaseExists(`v${version}`),
       ...(major
-        ? { majorTag: { commit: remoteCommit, version: remoteCommit ? packageVersionAt(remoteCommit) : '' } }
+        ? { majorTag: describeRemoteMajorTag(remoteCommit, remoteCommit ? packageVersionAt(remoteCommit) : '') }
         : {}),
     });
   } catch (error) {

@@ -2,11 +2,12 @@
 
 // @ts-check
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { isDirectRun } from './direct-run.js';
+import { packageVersionAt, releaseCommitSha } from './major-version-tag.js';
 
 /**
  * The changelog block changesets writes for one version, from `## <version>`
@@ -41,9 +42,23 @@ function releaseExists(tag) {
   }
 }
 
+/**
+ * @param {string} commit
+ * @param {string} file
+ */
+function fileAt(commit, file) {
+  return execFileSync('git', ['show', `${commit}:${file}`], { encoding: 'utf8' });
+}
+
 function main() {
-  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  const tag = `v${pkg.version}`;
+  const commit = releaseCommitSha(process.argv[2]);
+  const version = packageVersionAt(commit);
+
+  if (!version) {
+    throw new Error(`Unable to read package.json at ${commit}.`);
+  }
+
+  const tag = `v${version}`;
 
   if (releaseExists(tag)) {
     // oxlint-disable-next-line no-console -- This file is a release executable.
@@ -51,12 +66,10 @@ function main() {
     return;
   }
 
-  const changelog = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
-  const notes = changelogSection(changelog, pkg.version) || `Release ${pkg.version}`;
+  const notes = changelogSection(fileAt(commit, 'CHANGELOG.md'), version) || `Release ${version}`;
   const notesPath = path.join(mkdtempSync(path.join(tmpdir(), 'rdme-release-')), 'notes.md');
   writeFileSync(notesPath, `${notes}\n`);
 
-  const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
   execFileSync('gh', ['release', 'create', tag, '--target', commit, '--title', tag, '--notes-file', notesPath], {
     stdio: 'inherit',
   });
