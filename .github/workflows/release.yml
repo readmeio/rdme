@@ -3,9 +3,6 @@ name: Release
 # Keep this filename. npm trusted publishing is bound to `release.yml`.
 # Do not rename it, add a GitHub Environment, set `registry-url` on setup-node,
 # or set `NPM_TOKEN` / `NODE_AUTH_TOKEN`. Provenance is attached automatically.
-#
-# Node 24. The current 24 release ships npm 11.5.1 or newer, which trusted
-# publishing requires. `24` installs that current release.
 on:
   push:
     branches:
