@@ -9,6 +9,8 @@ import { changelogSection } from '../../bin/create-github-release.js';
 import {
   findVersionIntroducedCommit,
   isMissingFromRegistry,
+  isReleaseMissing,
+  shouldFinishRelease,
   shouldPublishVersion,
   versionHistory,
 } from '../../bin/prepare-publish.js';
@@ -122,6 +124,73 @@ describe('isMissingFromRegistry', () => {
   it('recognizes the npm view 404', () => {
     expect(isMissingFromRegistry({ status: 1, stderr: 'npm error code E404\n', stdout: '' })).toBe(true);
     expect(isMissingFromRegistry({ status: 1, stderr: 'npm error code EAI_AGAIN\n', stdout: '' })).toBe(false);
+  });
+});
+
+describe('isReleaseMissing', () => {
+  it('recognizes a missing GitHub release', () => {
+    expect(isReleaseMissing({ status: 1, stderr: 'release not found\n', stdout: '' })).toBe(true);
+    expect(isReleaseMissing({ status: 1, stderr: 'HTTP 401: Bad credentials\n', stdout: '' })).toBe(false);
+  });
+});
+
+describe('shouldFinishRelease', () => {
+  const ready = {
+    plan: {},
+    version: '11.0.1',
+    commit: 'release',
+    hasVersionTag: true,
+    hasPrefixedTag: true,
+    hasRelease: true,
+    majorTag: { kind: 'present' as const, commit: 'release', version: '11.0.1' },
+  };
+
+  it('finishes when the version tag, prefixed tag, or GitHub release is missing', () => {
+    expect(shouldFinishRelease({ ...ready, hasVersionTag: false })).toBe(true);
+    expect(shouldFinishRelease({ ...ready, hasPrefixedTag: false })).toBe(true);
+    expect(shouldFinishRelease({ ...ready, hasRelease: false })).toBe(true);
+  });
+
+  it('finishes when the floating major tag is missing or points at an older version', () => {
+    expect(shouldFinishRelease({ ...ready, majorTag: { kind: 'missing' } })).toBe(true);
+    expect(
+      shouldFinishRelease({
+        ...ready,
+        majorTag: { kind: 'present', commit: 'older', version: '11.0.0' },
+      }),
+    ).toBe(true);
+  });
+
+  it('does not finish a release whose floating tag already points at a newer version', () => {
+    expect(
+      shouldFinishRelease({
+        ...ready,
+        majorTag: { kind: 'present', commit: 'newer', version: '11.0.2' },
+      }),
+    ).toBe(false);
+    expect(shouldFinishRelease({ ...ready, majorTag: { kind: 'unreadable', commit: 'somewhere' } })).toBe(false);
+  });
+
+  it('stops once every release artifact is on the release commit', () => {
+    expect(shouldFinishRelease(ready)).toBe(false);
+  });
+
+  it('does not require a floating major tag when this ref does not move one', () => {
+    expect(
+      shouldFinishRelease({
+        plan: {},
+        version: '9.2.4',
+        commit: 'release',
+        hasVersionTag: true,
+        hasPrefixedTag: true,
+        hasRelease: true,
+      }),
+    ).toBe(false);
+  });
+
+  it('does not finish a skipped or refused release', () => {
+    expect(shouldFinishRelease({ ...ready, hasRelease: false, plan: { skip: 'prerelease' } })).toBe(false);
+    expect(shouldFinishRelease({ ...ready, hasRelease: false, plan: { error: 'refused' } })).toBe(false);
   });
 });
 

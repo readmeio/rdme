@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 
 import { parse } from 'semver';
 
-import pkg from '../package.json' with { type: 'json' };
+import { packageVersionAt, releaseCommitSha } from './major-version-tag.js';
 
 const execFile = promisify(unpromisifiedExecFile);
 
@@ -19,8 +19,9 @@ async function git(args) {
 
 /**
  * @param {string} tag
+ * @param {string} commit
  */
-async function pushTagIfMissing(tag) {
+async function pushTagIfMissing(tag, commit) {
   const { stdout } = await execFile('git', ['ls-remote', '--tags', 'origin', `refs/tags/${tag}`]);
 
   if (stdout.trim()) {
@@ -29,34 +30,42 @@ async function pushTagIfMissing(tag) {
     return;
   }
 
-  await git(['tag', tag]);
+  await git(['tag', tag, commit]);
   await git(['push', 'origin', `refs/tags/${tag}`]);
   // oxlint-disable-next-line no-console -- This file is a release executable.
   console.log(`Created and pushed ${tag}`);
 }
 
 /**
- * Push `vX.Y.Z` and the unprefixed tag at HEAD, then move the floating major tag on main.
- * HEAD is the commit that introduced the version, which may be older than the workflow run.
+ * Push `vX.Y.Z` and the unprefixed tag at the release commit, then move the floating major tag on main.
+ * The checkout is the workflow commit. `commit` introduced the version and may be older.
+ *
+ * @param {string} commit
  */
-async function pushExtraReleaseTags() {
-  const parsed = parse(pkg.version);
+async function pushExtraReleaseTags(commit) {
+  const version = packageVersionAt(commit);
+
+  if (!version) {
+    throw new Error(`Unable to read package.json at ${commit}.`);
+  }
+
+  const parsed = parse(version);
 
   if (!parsed) {
-    throw new Error(`Unable to parse version "${pkg.version}".`);
+    throw new Error(`Unable to parse version "${version}".`);
   }
 
   if (parsed.prerelease.length) {
-    throw new Error(`Refusing to tag prerelease version ${pkg.version}.`);
+    throw new Error(`Refusing to tag prerelease version ${version}.`);
   }
 
-  await pushTagIfMissing(`v${pkg.version}`);
-  await pushTagIfMissing(pkg.version);
-  await execFile(process.execPath, ['bin/set-major-version-tag.js', 'push'], { stdio: 'inherit' });
+  await pushTagIfMissing(`v${version}`, commit);
+  await pushTagIfMissing(version, commit);
+  await execFile(process.execPath, ['bin/set-major-version-tag.js', 'push', commit], { stdio: 'inherit' });
 }
 
 try {
-  await pushExtraReleaseTags();
+  await pushExtraReleaseTags(releaseCommitSha(process.argv[2]));
 } catch (error) {
   // oxlint-disable-next-line no-console -- This file is a release executable.
   console.error(error);

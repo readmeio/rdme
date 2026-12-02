@@ -31,10 +31,9 @@ jobs:
         with:
           persist-credentials: false
 
-      # `@changesets/cli` requires Node ^22.11.
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - run: npm ci
@@ -61,7 +60,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - run: npm ci
@@ -110,8 +109,10 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     outputs:
-      published: ${{ steps.publish.outputs.published }}
       commit: ${{ steps.plan.outputs.commit }}
+      # npm already having this version does not mean the GitHub tag and release
+      # exist. `finish` stays true until they do, including on a retry.
+      finish: ${{ steps.plan.outputs.finish }}
     permissions:
       contents: write
       id-token: write
@@ -123,13 +124,18 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           # Release builds should not reuse a package cache.
           package-manager-cache: false
 
       - run: npm ci
 
+      # `gh` does not receive GITHUB_TOKEN unless the step sets it. Without
+      # this, `gh release view` fails on a fresh runner and a finished release
+      # looks unfinished, so the tags job runs on every push.
       - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: node bin/prepare-publish.js
 
       - name: Check out the commit that introduced this version
@@ -140,24 +146,8 @@ jobs:
         if: steps.plan.outputs.publish == 'true'
         run: npm ci
 
-      # Node 22 ships npm 10. Trusted publishing needs npm 11.5.1 or newer.
-      - name: Install npm 11 for trusted publishing
-        if: steps.plan.outputs.publish == 'true'
-        run: |
-          npm install -g npm@11
-          node --input-type=module -e "
-            import { execFileSync } from 'node:child_process';
-            import semver from 'semver';
-            const version = execFileSync('npm', ['--version'], { encoding: 'utf8' }).trim();
-            if (!semver.gte(version, '11.5.1')) {
-              console.error('npm ' + version + ' is too old for trusted publishing');
-              process.exit(1);
-            }
-            console.log('npm ' + version);
-          "
-
-      # Tags are pushed from the release commit in the next job. This action
-      # would otherwise tag github.sha, which can be a later commit.
+      # The next job tags the release commit. This action would otherwise tag
+      # github.sha, which can be a later commit.
       - id: publish
         if: steps.plan.outputs.publish == 'true'
         uses: changesets/action/publish@v2
@@ -169,20 +159,25 @@ jobs:
 
   tags:
     needs: publish
-    if: needs.publish.result == 'success' && needs.publish.outputs.published == 'true'
+    # `published` is empty when this run skips npm because the version is already
+    # there, which is also what a retry looks like after npm succeeded and this
+    # job failed. `finish` is decided from the tag and GitHub release, not from
+    # whether this run called npm.
+    if: needs.publish.result == 'success' && needs.publish.outputs.finish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      # Stay on the workflow commit so these scripts are the ones from this run.
+      # They tag the commit that introduced the version, which can be an ancestor.
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.publish.outputs.commit }}
           fetch-depth: 0
           token: ${{ secrets.RELEASE_GH_TOKEN }}
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - run: npm ci
@@ -195,5 +190,5 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          node bin/push-extra-release-tags.js
-          node bin/create-github-release.js
+          node bin/push-extra-release-tags.js "${{ needs.publish.outputs.commit }}"
+          node bin/create-github-release.js "${{ needs.publish.outputs.commit }}"
