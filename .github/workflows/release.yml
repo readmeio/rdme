@@ -34,7 +34,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # `@changesets/cli` requires Node 22.11 or newer. This workflow uses Node 24.
       - uses: actions/setup-node@v7
         with:
           node-version: 24
