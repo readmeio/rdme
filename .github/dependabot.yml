@@ -32,10 +32,9 @@ updates:
       prefix: chore(deps)
       prefix-development: chore(deps-dev)
     ignore:
-      # There are ProxyAgent discrepancies between undici@6 and
-      # the Node.js fetch implementation (which uses undici@5).
-      # Until we use undici itself for fetch calls, we should
-      # pin undici to the version used in Node.js core.
+      # ProxyAgent in undici 7+ disagrees with the dispatcher we pass
+      # through to fetch. Stay on the undici 6 line that current Node.js
+      # releases bundle, and keep applying 6.x security patches.
       - dependency-name: undici
         versions:
-          - '>= 6'
+          - '>= 7'

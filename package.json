@@ -92,7 +92,7 @@
     "table": "^6.8.1",
     "tmp-promise": "^3.0.3",
     "toposort": "^2.0.2",
-    "undici": "^6.25.0",
+    "undici": "^6.29.1",
     "unzipper": "^0.12.3"
   },
   "devDependencies": {
