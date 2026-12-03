@@ -20,6 +20,48 @@ import { getAPIv1Mock, getAPIv2Mock, getAPIv2MockForGHA } from '../helpers/get-a
 import { githubActionsEnv } from '../helpers/git-mock.js';
 import { setupOclifConfig } from '../helpers/oclif.js';
 
+const { createdProxyAgents } = vi.hoisted(() => ({
+  createdProxyAgents: [] as string[],
+}));
+
+// `ProxyAgent` is a named ESM export, so `vi.spyOn` cannot replace it. Record the
+// URI production code passes in, and keep the real agent so a bad URI still throws.
+vi.mock(import('undici'), async importOriginal => {
+  const actual = await importOriginal();
+
+  return {
+    ...actual,
+    ProxyAgent: class extends actual.ProxyAgent {
+      constructor(options: ConstructorParameters<typeof actual.ProxyAgent>[0]) {
+        super(options);
+        createdProxyAgents.push(typeof options === 'string' ? options : options.uri);
+      }
+    },
+  };
+});
+
+/**
+ * Nock 15 keeps a request's undici dispatcher, so a real ProxyAgent connects to the proxy
+ * host and never reaches the mocked API. Drop that dispatcher after the agent is constructed.
+ */
+async function fetchIgnoringProxyDispatcher<T>(run: () => Promise<T>) {
+  const patchedFetch = globalThis.fetch.bind(globalThis);
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+    if (init && typeof init === 'object' && 'dispatcher' in init) {
+      const { dispatcher: _dispatcher, ...rest } = init;
+      return patchedFetch(input, rest);
+    }
+
+    return patchedFetch(input, init);
+  });
+
+  try {
+    return await run();
+  } finally {
+    fetchSpy.mockRestore();
+  }
+}
+
 describe('#readmeAPIv1Fetch()', () => {
   describe('GitHub Actions environment', () => {
     beforeEach(() => {
@@ -36,9 +78,7 @@ describe('#readmeAPIv1Fetch()', () => {
       const mock = getAPIv1Mock()
         .get('/api/v1')
         .basicAuth({ user: key })
-        .reply(200, function mock() {
-          return this.req.headers;
-        });
+        .reply(200, (request: Request) => Object.fromEntries(request.headers.entries()));
 
       const headers = await readmeAPIv1Fetch('/api/v1', {
         method: 'get',
@@ -64,9 +104,7 @@ describe('#readmeAPIv1Fetch()', () => {
         const mock = getAPIv1Mock()
           .get('/api/v1')
           .basicAuth({ user: key })
-          .reply(200, function mock() {
-            return this.req.headers;
-          });
+          .reply(200, (request: Request) => Object.fromEntries(request.headers.entries()));
 
         const headers = await readmeAPIv1Fetch(
           '/api/v1',
@@ -92,9 +130,7 @@ describe('#readmeAPIv1Fetch()', () => {
         const mock = getAPIv1Mock()
           .get('/api/v1')
           .basicAuth({ user: key })
-          .reply(200, function mock() {
-            return this.req.headers;
-          });
+          .reply(200, (request: Request) => Object.fromEntries(request.headers.entries()));
 
         const headers = await readmeAPIv1Fetch(
           '/api/v1',
@@ -122,9 +158,7 @@ describe('#readmeAPIv1Fetch()', () => {
         const mock = getAPIv1Mock()
           .get('/api/v1')
           .basicAuth({ user: key })
-          .reply(200, function mock() {
-            return this.req.headers;
-          });
+          .reply(200, (request: Request) => Object.fromEntries(request.headers.entries()));
 
         try {
           const headers = await readmeAPIv1Fetch(
@@ -155,9 +189,7 @@ describe('#readmeAPIv1Fetch()', () => {
         const mock = getAPIv1Mock()
           .get('/api/v1')
           .basicAuth({ user: key })
-          .reply(200, function mock() {
-            return this.req.headers;
-          });
+          .reply(200, (request: Request) => Object.fromEntries(request.headers.entries()));
 
         const headers = await readmeAPIv1Fetch(
           '/api/v1',
@@ -183,9 +215,7 @@ describe('#readmeAPIv1Fetch()', () => {
         const mock = getAPIv1Mock()
           .get('/api/v1')
           .basicAuth({ user: key })
-          .reply(200, function mock() {
-            return this.req.headers;
-          });
+          .reply(200, (request: Request) => Object.fromEntries(request.headers.entries()));
 
         const headers = await readmeAPIv1Fetch(
           '/api/v1',
@@ -209,9 +239,7 @@ describe('#readmeAPIv1Fetch()', () => {
         const mock = getAPIv1Mock()
           .get('/api/v1')
           .basicAuth({ user: key })
-          .reply(200, function mock() {
-            return this.req.headers;
-          });
+          .reply(200, (request: Request) => Object.fromEntries(request.headers.entries()));
 
         const headers = await readmeAPIv1Fetch(
           '/api/v1',
@@ -238,9 +266,7 @@ describe('#readmeAPIv1Fetch()', () => {
         const mock = getAPIv1Mock()
           .get('/api/v1')
           .basicAuth({ user: key })
-          .reply(200, function mock() {
-            return this.req.headers;
-          });
+          .reply(200, (request: Request) => Object.fromEntries(request.headers.entries()));
 
         const headers = await readmeAPIv1Fetch(
           '/api/v1',
@@ -266,9 +292,7 @@ describe('#readmeAPIv1Fetch()', () => {
     const mock = getAPIv1Mock()
       .get('/api/v1')
       .basicAuth({ user: key })
-      .reply(200, function mock() {
-        return this.req.headers;
-      });
+      .reply(200, (request: Request) => Object.fromEntries(request.headers.entries()));
 
     const headers = await readmeAPIv1Fetch('/api/v1', {
       method: 'get',
@@ -289,9 +313,7 @@ describe('#readmeAPIv1Fetch()', () => {
   it('should make fetch call if no other request options are provided', async () => {
     const mock = getAPIv1Mock()
       .get('/api/v1/doesnt-need-auth')
-      .reply(200, function mock() {
-        return this.req.headers;
-      });
+      .reply(200, (request: Request) => Object.fromEntries(request.headers.entries()));
 
     const headers = await readmeAPIv1Fetch('/api/v1/doesnt-need-auth').then(handleAPIv1Res);
 
@@ -376,14 +398,11 @@ describe('#readmeAPIv1Fetch()', () => {
     });
   });
 
-  /**
-   * @note these tests aren't doing much since there's no way for nock to intercept proxy agents properly.
-   * Undici has its own [`MockAgent`](https://undici.nodejs.org/#/docs/api/MockAgent) but I haven't figured out
-   * how to get it working with [ProxyAgent](https://undici.nodejs.org/#/docs/api/ProxyAgent).
-   */
   describe('proxies', () => {
     afterEach(() => {
       vi.unstubAllEnvs();
+      vi.restoreAllMocks();
+      createdProxyAgents.length = 0;
     });
 
     it('should support proxies via HTTPS_PROXY env variable', async () => {
@@ -393,8 +412,9 @@ describe('#readmeAPIv1Fetch()', () => {
 
       const mock = getAPIv1Mock({}).get('/api/v1/proxy').reply(200);
 
-      await readmeAPIv1Fetch('/api/v1/proxy');
+      await fetchIgnoringProxyDispatcher(() => readmeAPIv1Fetch('/api/v1/proxy'));
 
+      expect(createdProxyAgents).toStrictEqual([proxy]);
       expect(mock.isDone()).toBe(true);
     });
 
@@ -405,8 +425,9 @@ describe('#readmeAPIv1Fetch()', () => {
 
       const mock = getAPIv1Mock({}).get('/api/v1/proxy').reply(200);
 
-      await readmeAPIv1Fetch('/api/v1/proxy');
+      await fetchIgnoringProxyDispatcher(() => readmeAPIv1Fetch('/api/v1/proxy'));
 
+      expect(createdProxyAgents).toStrictEqual([proxy]);
       expect(mock.isDone()).toBe(true);
     });
 
@@ -417,8 +438,9 @@ describe('#readmeAPIv1Fetch()', () => {
 
       const mock = getAPIv1Mock({}).get('/api/v1/proxy').reply(200);
 
-      await readmeAPIv1Fetch('/api/v1/proxy');
+      await fetchIgnoringProxyDispatcher(() => readmeAPIv1Fetch('/api/v1/proxy'));
 
+      expect(createdProxyAgents).toStrictEqual([proxy]);
       expect(mock.isDone()).toBe(true);
     });
   });
@@ -654,9 +676,11 @@ describe('#readmeAPIv2Fetch()', () => {
 
       const mock = getAPIv2Mock().get('/test-network-fail').times(4).replyWithError('ECONNRESET');
 
-      await expect(readmeAPIv2Fetch.call(command, '/test-network-fail', { method: 'get' })).rejects.toThrow(
-        /ECONNRESET/,
-      );
+      // Node's fetch wraps the mocked socket error as `TypeError: fetch failed`.
+      await expect(readmeAPIv2Fetch.call(command, '/test-network-fail', { method: 'get' })).rejects.toMatchObject({
+        message: 'fetch failed',
+        cause: { message: 'ECONNRESET' },
+      });
 
       mock.done();
     });
@@ -679,9 +703,7 @@ describe('#readmeAPIv2Fetch()', () => {
 
       const mock = getAPIv2MockForGHA()
         .get('/test-source-url')
-        .reply(200, function reply() {
-          return this.req.headers;
-        });
+        .reply(200, (request: Request) => Object.fromEntries(request.headers.entries()));
 
       const headers = await readmeAPIv2Fetch
         .call(command, '/test-source-url', { method: 'get' }, { file: { path: 'openapi.json', type: 'path' } })
@@ -725,9 +747,7 @@ describe('#readmeAPIv2Fetch()', () => {
       const specUrl = 'https://example.com/openapi.json';
       const mock = getAPIv2Mock()
         .get('/test-source-url')
-        .reply(200, function reply() {
-          return this.req.headers;
-        });
+        .reply(200, (request: Request) => Object.fromEntries(request.headers.entries()));
 
       const headers = await readmeAPIv2Fetch
         .call(command, '/test-source-url', { method: 'get' }, { file: { path: specUrl, type: 'url' } })
