@@ -1,3 +1,15 @@
+## 11.0.2
+
+### Patch Changes
+
+- [#1584](https://github.com/readmeio/rdme/pull/1584) [`2803610`](https://github.com/readmeio/rdme/commit/280361005dfa6d093820b10ab376f30b2d1f0d75) - `npx create @readme` is no longer supported.
+
+- [#1589](https://github.com/readmeio/rdme/pull/1589) [`9c191e3`](https://github.com/readmeio/rdme/commit/9c191e3da0428bf5bf9c26b7da829da65d2722be) - chore(deps-dev): bump nock from 14.0.17 to 15.0.7
+
+- [#1587](https://github.com/readmeio/rdme/pull/1587) [`93e2d1f`](https://github.com/readmeio/rdme/commit/93e2d1fbf0f6a6552aa743f0cdf89e29cfcc44d0) - Update `undici` to 6.29.1 so API requests use the patched HTTP client.
+
+- [#1588](https://github.com/readmeio/rdme/pull/1588) [`e5c1ca6`](https://github.com/readmeio/rdme/commit/e5c1ca65446abaccd31aaf6934a28dd7683ac2fa) - chore(deps-dev): bump the minor-development-deps group with 3 updates
+
 ## 11.0.1
 
 ### Patch Changes
