@@ -1,5 +1,7 @@
 import type { CommandIdForTopic, OpenAPICommands } from '../index.js';
 
+import path from 'node:path';
+
 import chalk from 'chalk';
 import OASNormalize from 'oas-normalize';
 import { getAPIDefinitionType } from 'oas-normalize/lib/utils';
@@ -37,6 +39,30 @@ function truthy<T>(value: T): value is Truthy<T> {
 }
 
 type OpenAPIAction = CommandIdForTopic<'openapi'>;
+
+/**
+ * Directory that filesystem `$ref`s are allowed to read.
+ *
+ * `@readme/openapi-parser` reads a local `$ref` only from inside `resolve.fileRoot`.
+ * `oas-normalize` sets that option from `pathsRoot` and rejects `fileRoot` passed in directly.
+ * A local spec inside the working directory is jailed there, so relative refs — including `../`
+ * that stay in the project — still resolve, and a `$ref` cannot read a path outside it. A local
+ * spec outside the working directory is jailed to its own directory, because the root has to
+ * contain the file. A URL is not given a root, so a remote definition cannot read local files.
+ */
+function pathsRootForSpec(specPath: string): string | undefined {
+  if (/^https?:\/\//i.test(specPath)) {
+    return undefined;
+  }
+
+  const cwd = path.resolve(process.cwd());
+  const specDirectory = path.dirname(path.resolve(specPath));
+  const relative = path.relative(cwd, specDirectory);
+  const insideWorkingDirectory =
+    relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+
+  return insideWorkingDirectory ? cwd : specDirectory;
+}
 
 function capitalizeSpecType<T extends 'openapi' | 'postman' | 'swagger' | 'unknown'>(
   type: T,
@@ -150,7 +176,12 @@ export default async function prepareOas(this: OpenAPICommands) {
   const spinner = ora({ text: `Validating the API definition located at ${specPath}...`, ...oraOptions() }).start();
 
   this.debug(`about to normalize spec located at ${specPath}`);
-  const oas = new OASNormalize(specPath, { colorizeErrors: true, enablePaths: true });
+  const pathsRoot = pathsRootForSpec(specPath);
+  const oas = new OASNormalize(specPath, {
+    colorizeErrors: true,
+    enablePaths: true,
+    ...(pathsRoot ? { pathsRoot } : {}),
+  });
   this.debug('spec normalized');
 
   // We're retrieving the original specification type here instead of after validation because if
