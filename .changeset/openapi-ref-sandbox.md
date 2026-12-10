@@ -1,5 +1,5 @@
 ---
-"rdme": patch
+"rdme": major
 ---
 
 Confine filesystem `$ref`s to the working directory when validating and bundling an API definition.
