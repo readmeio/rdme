@@ -9,15 +9,18 @@ import ora from 'ora';
 
 import { APIv2Error } from './apiError.js';
 import { oraOptions } from './logger.js';
+import { pageRoute, pageSection } from './pageSection.js';
 import { allowedMarkdownExtensions, findPages } from './readPage.js';
 import { decodeURILastSegment } from './safePath.js';
 import { assertSlug } from './slug.js';
 import { categoryUriRegexPattern, parentUriRegexPattern } from './types/index.js';
 import { validateFrontmatter } from './validateFrontmatter.js';
 
-type GuidesOrReferenceRequestSchema = PageRequestSchema<'guides' | 'reference'>;
+type GuidesOrReferenceRequestSchema = PageRequestSchema<'guides' | 'pages' | 'reference'>;
 
-type PageResponseRepresentation = PageResponseSchema<'changelogs' | 'custom_pages' | 'guides' | 'reference'>['data'];
+type PageResponseRepresentation = PageResponseSchema<
+  'changelogs' | 'custom_pages' | 'guides' | 'pages' | 'reference'
+>['data'];
 
 interface BasePushResult {
   filePath: string;
@@ -77,7 +80,8 @@ async function pushPage(
   const { key, 'dry-run': dryRun } = this.flags;
   const { content, filePath, slug } = fileData;
   const data = fileData.data;
-  let route = `/${this.route}`;
+  let route = `/${pageRoute.call(this)}`;
+  const section = pageSection.call(this);
   // the changelog route is not versioned
   const branch = this.route === 'changelogs' ? null : this.flags.branch;
   const branchPath = branch ? encodeURIComponent(branch) : null;
@@ -111,7 +115,7 @@ async function pushPage(
         this.debug(`normalizing category uri ${uri} for ${filePath}`);
         // remove leading and trailing slashes
         uri = uri.replace(/^\/|\/$/g, '');
-        payload.category.uri = `/branches/${branch}/categories/${this.route}/${uri}`;
+        payload.category.uri = `/branches/${branch}/categories/${section}/${uri}`;
       }
     }
 
@@ -123,7 +127,7 @@ async function pushPage(
         this.debug(`normalizing parent uri ${uri} for ${filePath}`);
         // remove leading and trailing slashes
         uri = uri.replace(/^\/|\/$/g, '');
-        payload.parent.uri = `/branches/${branch}/${this.route}/${uri}`;
+        payload.parent.uri = `/branches/${branch}/${section}/${uri}`;
       }
     }
 
