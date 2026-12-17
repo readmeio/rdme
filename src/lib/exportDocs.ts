@@ -352,7 +352,9 @@ export async function exportDocs(this: APIv2PageExportCommands): Promise<FullExp
               });
 
             if (data) {
-              const output = structuredClone<GeneralRequestSchema>(data);
+              // The API's response shape for `api.schema` is looser than what it accepts in a
+              // request, but `scrub()` drops `api` before anything is written to disk.
+              const output = structuredClone(data) as GeneralRequestSchema;
               const body = output.content?.body || '';
               const skipForDocsOnly =
                 isGuideOrReferenceRequest(this.route, output) && docsOnly && !body.trim() && output.type !== 'link';
