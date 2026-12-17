@@ -10,6 +10,7 @@ import prompts from 'prompts';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import GuidesCommand from '../../../src/commands/docs/upload.js';
+import PagesCommand from '../../../src/commands/pages/upload.js';
 import ReferenceCommand from '../../../src/commands/reference/upload.js';
 import { MAX_RETRIES } from '../../../src/lib/readmeAPIFetch.js';
 import { getAPIv1Mock, getAPIv2Mock, getAPIv2MockForGHA } from '../../helpers/get-api-mock.js';
@@ -28,14 +29,20 @@ async function writePage(dir: string, name: string, slug: string) {
   return filePath;
 }
 
+/**
+ * - `route` is where pages are read from and written to in the API.
+ * - `section` is what category and parent page URIs are built with.
+ */
 describe.each([
-  ['docs', GuidesCommand, 'guides'],
-  ['reference', ReferenceCommand, 'reference'],
-] as const)('rdme %s upload', (topic, Command, route) => {
+  ['docs', GuidesCommand, { route: 'guides', section: 'guides', flags: [] }],
+  ['reference', ReferenceCommand, { route: 'reference', section: 'reference', flags: [] }],
+  ['pages', PagesCommand, { route: 'pages/tutorials', section: 'tutorials', flags: ['--section', 'tutorials'] }],
+] as const)('rdme %s upload', (topic, Command, { route, section, flags }) => {
   let run: (args?: string[]) => OclifOutput;
 
   beforeAll(() => {
-    run = runCommand(Command);
+    const runWithoutFlags = runCommand(Command);
+    run = (args?: string[]) => runWithoutFlags([...(args ?? []), ...flags]);
   });
 
   beforeEach(() => {
@@ -172,7 +179,7 @@ describe.each([
         .get(`/branches/stable/${route}/new-doc`)
         .reply(404)
         .post(`/branches/stable/${route}`, {
-          category: { uri: `/branches/stable/categories/${route}/category-slug` },
+          category: { uri: `/branches/stable/categories/${section}/category-slug` },
           slug: 'new-doc',
           title: 'This is the document title',
           content: { body: '\nBody\n' },
@@ -192,7 +199,7 @@ describe.each([
         .get(`/branches/1.2.3/${route}/new-doc`)
         .reply(404)
         .post(`/branches/1.2.3/${route}`, {
-          category: { uri: `/branches/1.2.3/categories/${route}/category-slug` },
+          category: { uri: `/branches/1.2.3/categories/${section}/category-slug` },
           slug: 'new-doc',
           title: 'This is the document title',
           content: { body: '\nBody\n' },
@@ -212,7 +219,7 @@ describe.each([
         .get(`/branches/4.5.6/${route}/new-doc`)
         .reply(404)
         .post(`/branches/4.5.6/${route}`, {
-          category: { uri: `/branches/4.5.6/categories/${route}/category-slug` },
+          category: { uri: `/branches/4.5.6/categories/${section}/category-slug` },
           slug: 'new-doc',
           title: 'This is the document title',
           content: { body: '\nBody\n' },
@@ -232,7 +239,7 @@ describe.each([
         .get(`/branches/stable/${route}/new-doc`)
         .reply(404)
         .post(`/branches/stable/${route}`, {
-          category: { uri: `/branches/stable/categories/${route}/category-slug` },
+          category: { uri: `/branches/stable/categories/${section}/category-slug` },
           slug: 'new-doc',
           title: 'This is the document title',
           content: { body: '\nBody\n' },
@@ -309,7 +316,7 @@ describe.each([
           .get(`/branches/stable/${route}/some-slug`)
           .reply(404)
           .post(`/branches/stable/${route}`, {
-            category: { uri: `/branches/stable/categories/${route}/some-category-uri` },
+            category: { uri: `/branches/stable/categories/${section}/some-category-uri` },
             title: 'This is the document title',
             content: { body: '\nBody\n' },
             slug: 'some-slug',
@@ -329,7 +336,7 @@ describe.each([
           .get(`/branches/stable/${route}/some-slug`)
           .reply(200)
           .patch(`/branches/stable/${route}/some-slug`, {
-            category: { uri: `/branches/stable/categories/${route}/some-category-uri` },
+            category: { uri: `/branches/stable/categories/${section}/some-category-uri` },
             title: 'This is the document title',
             content: { body: '\nBody\n' },
           })
@@ -463,7 +470,7 @@ Body
           .reply(404)
           .post(`/branches/stable/${route}`, {
             category: {
-              uri: `/branches/stable/categories/${route}/some-category-uri`,
+              uri: `/branches/stable/categories/${section}/some-category-uri`,
               'is-this-a-valid-property': 'nope',
             },
             slug: 'invalid-attributes',
@@ -495,7 +502,7 @@ Body
             'https://github.com/octocat/Hello-World/blob/ffac537e6cbbf934b08745a378932722df287a53/test/__fixtures__/docs/new-docs/new-doc.md',
         })
           .post(`/branches/stable/${route}`, {
-            category: { uri: `/branches/stable/categories/${route}/category-slug` },
+            category: { uri: `/branches/stable/categories/${section}/category-slug` },
             slug: 'new-doc',
             title: 'This is the document title',
             content: { body: '\nBody\n' },
@@ -617,7 +624,7 @@ Body
           slug: 'another-doc',
           title: 'This is another document title',
           content: { body: '\nAnother body\n' },
-          category: { uri: `/branches/stable/categories/${route}/category-slug` },
+          category: { uri: `/branches/stable/categories/${section}/category-slug` },
         })
         .reply(201, {});
 
@@ -642,7 +649,7 @@ Body
         .reply(200)
         .patch(`/branches/stable/${route}/another-doc`, {
           title: 'This is another document title',
-          category: { uri: `/branches/stable/categories/${route}/category-slug` },
+          category: { uri: `/branches/stable/categories/${section}/category-slug` },
           content: { body: '\nAnother body\n' },
         })
         .reply(201, {});
@@ -661,7 +668,7 @@ Body
         .reply(200)
         .patch(`/branches/stable/${route}/basic`, {
           title: 'This is the document title',
-          category: { uri: `/branches/stable/categories/${route}/category-slug` },
+          category: { uri: `/branches/stable/categories/${section}/category-slug` },
           content: { body: 'frontmatter body', excerpt: 'frontmatter excerpt' },
           type: 'basic',
         })
@@ -670,7 +677,7 @@ Body
         .reply(200)
         .patch(`/branches/stable/${route}/link`, {
           title: 'This is the document title',
-          category: { uri: `/branches/stable/categories/${route}/category-slug` },
+          category: { uri: `/branches/stable/categories/${section}/category-slug` },
           content: {
             body: '\nBody\n',
             excerpt: 'frontmatter excerpt',
@@ -696,7 +703,7 @@ Body
           .post(`/branches/stable/${route}`, {
             slug: 'child',
             title: 'Child',
-            parent: { uri: `/branches/stable/${route}/parent` },
+            parent: { uri: `/branches/stable/${section}/parent` },
             content: { body: '\nBody\n' },
           })
           .reply(201, {})
@@ -713,7 +720,7 @@ Body
           .post(`/branches/stable/${route}`, {
             slug: 'parent',
             title: 'Parent',
-            parent: { uri: `/branches/stable/${route}/grandparent` },
+            parent: { uri: `/branches/stable/${section}/grandparent` },
             content: { body: '\nBody\n' },
           })
           .reply(201, {})
@@ -737,8 +744,8 @@ Body
       it('should upload a parent before its child when parent.uri is a full address', async () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rdme-parent-uri-'));
         // `writeFileSync` is mocked in this suite; use the promise API to persist fixtures.
-        const parentUri = `/branches/stable/${route}/zz-group`;
-        const middleUri = `/branches/stable/${route}/mm-middle`;
+        const parentUri = `/branches/stable/${section}/zz-group`;
+        const middleUri = `/branches/stable/${section}/mm-middle`;
         await fs.promises.writeFile(
           path.join(tmpDir, 'aa-page.md'),
           `---
@@ -822,7 +829,7 @@ Body
           `---
 title: Page A
 parent:
-  uri: /branches/stable/${route}/page-b
+  uri: /branches/stable/${section}/page-b
 ---
 
 Body
@@ -833,7 +840,7 @@ Body
           `---
 title: Page B
 parent:
-  uri: /branches/stable/${route}/page-a
+  uri: /branches/stable/${section}/page-a
 ---
 
 Body
@@ -910,7 +917,7 @@ Body
           .post(`/branches/stable/${route}`, {
             slug: 'z-first',
             title: 'Z file (position #1)',
-            category: { uri: `/branches/stable/categories/${route}/category-slug` },
+            category: { uri: `/branches/stable/categories/${section}/category-slug` },
             position: 0,
             content: { body: '\nBody\n' },
           })
@@ -920,7 +927,7 @@ Body
           .post(`/branches/stable/${route}`, {
             slug: 'a-second',
             title: 'A file (position #2)',
-            category: { uri: `/branches/stable/categories/${route}/category-slug` },
+            category: { uri: `/branches/stable/categories/${section}/category-slug` },
             position: 1,
             content: { body: '\nBody\n' },
           })
@@ -955,7 +962,7 @@ Body
           .post(`/branches/stable/${route}`, {
             slug: 'page-1',
             title: 'Page 1 (position #1)',
-            category: { uri: `/branches/stable/categories/${route}/category-slug` },
+            category: { uri: `/branches/stable/categories/${section}/category-slug` },
             position: 1,
             content: { body: '\nBody\n' },
           })
@@ -963,7 +970,7 @@ Body
           .post(`/branches/stable/${route}`, {
             slug: 'page-2',
             title: 'Page 2 (position #2)',
-            category: { uri: `/branches/stable/categories/${route}/category-slug` },
+            category: { uri: `/branches/stable/categories/${section}/category-slug` },
             position: 2,
             content: { body: '\nBody\n' },
           })
@@ -971,7 +978,7 @@ Body
           .post(`/branches/stable/${route}`, {
             slug: 'page-3',
             title: 'Page 3 (position #3)',
-            category: { uri: `/branches/stable/categories/${route}/category-slug` },
+            category: { uri: `/branches/stable/categories/${section}/category-slug` },
             position: 3,
             content: { body: '\nBody\n' },
           })
@@ -979,7 +986,7 @@ Body
           .post(`/branches/stable/${route}`, {
             slug: 'page-4',
             title: 'Page 4 (position #4)',
-            category: { uri: `/branches/stable/categories/${route}/category-slug` },
+            category: { uri: `/branches/stable/categories/${section}/category-slug` },
             position: 4,
             content: { body: '\nBody\n' },
           })
@@ -987,7 +994,7 @@ Body
           .post(`/branches/stable/${route}`, {
             slug: 'page-10',
             title: 'Page 10 (position #10)',
-            category: { uri: `/branches/stable/categories/${route}/category-slug` },
+            category: { uri: `/branches/stable/categories/${section}/category-slug` },
             position: 10,
             content: { body: '\nBody\n' },
           })
@@ -1016,7 +1023,7 @@ Body
           .post(`/branches/stable/${route}`, {
             slug: 'parent-hub',
             title: 'Parent hub',
-            category: { uri: `/branches/stable/categories/${route}/category-slug` },
+            category: { uri: `/branches/stable/categories/${section}/category-slug` },
             position: 0,
             content: { body: '\nBody\n' },
           })
@@ -1035,27 +1042,27 @@ Body
           .post(`/branches/stable/${route}`, {
             slug: 'child-c',
             title: 'Child C - position #1',
-            category: { uri: `/branches/stable/categories/${route}/category-slug` },
+            category: { uri: `/branches/stable/categories/${section}/category-slug` },
             position: 10,
-            parent: { uri: `/branches/stable/${route}/parent-hub` },
+            parent: { uri: `/branches/stable/${section}/parent-hub` },
             content: { body: '\nBody\n' },
           })
           .reply(201, {})
           .post(`/branches/stable/${route}`, {
             slug: 'child-a',
             title: 'Child A - position #2',
-            category: { uri: `/branches/stable/categories/${route}/category-slug` },
+            category: { uri: `/branches/stable/categories/${section}/category-slug` },
             position: 20,
-            parent: { uri: `/branches/stable/${route}/parent-hub` },
+            parent: { uri: `/branches/stable/${section}/parent-hub` },
             content: { body: '\nBody\n' },
           })
           .reply(201, {})
           .post(`/branches/stable/${route}`, {
             slug: 'child-b',
             title: 'Child B - position #3',
-            category: { uri: `/branches/stable/categories/${route}/category-slug` },
+            category: { uri: `/branches/stable/categories/${section}/category-slug` },
             position: 30,
-            parent: { uri: `/branches/stable/${route}/parent-hub` },
+            parent: { uri: `/branches/stable/${section}/parent-hub` },
             content: { body: '\nBody\n' },
           })
           .reply(201, {});
@@ -1093,35 +1100,35 @@ Body
           .post(`/branches/stable/${route}`, {
             slug: 'page-1',
             title: 'Page 1 (position #1)',
-            category: { uri: `/branches/stable/categories/${route}/category-slug` },
+            category: { uri: `/branches/stable/categories/${section}/category-slug` },
             content: { body: '\nBody\n' },
           })
           .reply(201, {})
           .post(`/branches/stable/${route}`, {
             slug: 'page-2',
             title: 'Page 2 (position #2)',
-            category: { uri: `/branches/stable/categories/${route}/category-slug` },
+            category: { uri: `/branches/stable/categories/${section}/category-slug` },
             content: { body: '\nBody\n' },
           })
           .reply(201, {})
           .post(`/branches/stable/${route}`, {
             slug: 'page-3',
             title: 'Page 3 (position #3)',
-            category: { uri: `/branches/stable/categories/${route}/category-slug` },
+            category: { uri: `/branches/stable/categories/${section}/category-slug` },
             content: { body: '\nBody\n' },
           })
           .reply(201, {})
           .post(`/branches/stable/${route}`, {
             slug: 'page-4',
             title: 'Page 4 (position #4)',
-            category: { uri: `/branches/stable/categories/${route}/category-slug` },
+            category: { uri: `/branches/stable/categories/${section}/category-slug` },
             content: { body: '\nBody\n' },
           })
           .reply(201, {})
           .post(`/branches/stable/${route}`, {
             slug: 'page-10',
             title: 'Page 10 (position #10)',
-            category: { uri: `/branches/stable/categories/${route}/category-slug` },
+            category: { uri: `/branches/stable/categories/${section}/category-slug` },
             content: { body: '\nBody\n' },
           })
           .reply(201, {});
@@ -1179,7 +1186,7 @@ Body
             .post(`/branches/stable/${route}`, {
               slug: 'earlier',
               title: 'Earlier',
-              category: { uri: `/branches/stable/categories/${route}/category-slug` },
+              category: { uri: `/branches/stable/categories/${section}/category-slug` },
               position: '2',
               content: { body: '\nBody\n' },
             })
@@ -1187,7 +1194,7 @@ Body
             .post(`/branches/stable/${route}`, {
               slug: 'later',
               title: 'Later',
-              category: { uri: `/branches/stable/categories/${route}/category-slug` },
+              category: { uri: `/branches/stable/categories/${section}/category-slug` },
               position: '10',
               content: { body: '\nBody\n' },
             })
@@ -1236,7 +1243,7 @@ Body
         .reply(404)
         .post(`/branches/stable/${route}`, {
           category: {
-            uri: `/branches/stable/categories/${route}/some-category-uri`,
+            uri: `/branches/stable/categories/${section}/some-category-uri`,
             'is-this-a-valid-property': 'nope',
           },
           slug: 'invalid-attributes',
@@ -1257,7 +1264,7 @@ Body
         .post(`/branches/stable/${route}`, {
           slug: 'some-slug',
           title: 'This is the document title',
-          category: { uri: `/branches/stable/categories/${route}/some-category-uri` },
+          category: { uri: `/branches/stable/categories/${section}/some-category-uri` },
           content: { body: '\nBody\n' },
         })
         .times(MAX_RETRIES + 1)
@@ -1286,7 +1293,7 @@ Body
         .reply(404)
         .post(`/branches/stable/${route}`, {
           category: {
-            uri: `/branches/stable/categories/${route}/some-category-uri`,
+            uri: `/branches/stable/categories/${section}/some-category-uri`,
             'is-this-a-valid-property': 'nope',
           },
           slug: 'invalid-attributes',
@@ -1307,7 +1314,7 @@ Body
         .post(`/branches/stable/${route}`, {
           slug: 'some-slug',
           title: 'This is the document title',
-          category: { uri: `/branches/stable/categories/${route}/some-category-uri` },
+          category: { uri: `/branches/stable/categories/${section}/some-category-uri` },
           content: { body: '\nBody\n' },
         })
         .times(MAX_RETRIES + 1)

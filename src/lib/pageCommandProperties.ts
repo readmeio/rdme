@@ -1,16 +1,22 @@
 import { Args, Flags } from '@oclif/core';
 
-type Section = 'Changelog' | 'Custom Pages' | 'Guides' | 'Reference';
+type Section = 'Changelog' | 'Custom Pages' | 'Guides' | 'Pages' | 'Reference';
 
 export function summary(section: Section): string {
   const fileType = section === 'Custom Pages' ? 'Markdown or HTML' : 'Markdown';
+  if (section === 'Pages') {
+    return `Upload ${fileType} files to any section of your ReadMe project.`;
+  }
+
   return `Upload ${fileType} files to the ${section} section of your ReadMe project.`;
 }
 
 export function description(section: Section): string {
   const fileType = section === 'Custom Pages' ? 'Markdown/HTML' : 'Markdown';
   return [
-    `The path can either be a directory or a single ${fileType} file.`,
+    section === 'Pages'
+      ? `Uploads to the section named by \`--section\`, which can be \`guides\`, \`reference\`, or any other section you have added to your project. The path can either be a directory or a single ${fileType} file.`
+      : `The path can either be a directory or a single ${fileType} file.`,
     `The ${fileType} files will require YAML frontmatter with certain ReadMe documentation attributes. Check out our docs for more info on setting up your frontmatter: https://docs.readme.com/main/docs/rdme#markdown-file-setup`,
   ].join('\n\n');
 }
@@ -28,24 +34,25 @@ export function args(section: Section) {
 export function examples(section: Section) {
   const fileType = section === 'Custom Pages' ? 'Markdown/HTML' : 'Markdown';
   const usesBranch = section !== 'Changelog';
+  const sectionFlag = section === 'Pages' ? ' --section=tutorials' : '';
   const branchFlag = usesBranch ? ' --branch={project-branch}' : '';
   const allExamples = [
     {
       description: `The path input can be a directory. This will also upload any ${fileType} files that are located in subdirectories:`,
-      command: `<%= config.bin %> <%= command.id %> documentation/${branchFlag}`,
+      command: `<%= config.bin %> <%= command.id %> documentation/${sectionFlag}${branchFlag}`,
     },
     {
       description: `The path input can also be individual ${fileType} files:`,
-      command: `<%= config.bin %> <%= command.id %> documentation/about.md${branchFlag}`,
+      command: `<%= config.bin %> <%= command.id %> documentation/about.md${sectionFlag}${branchFlag}`,
     },
     {
       description: 'You can omit the `--branch` flag to default to the `stable` branch of your project:',
-      command: '<%= config.bin %> <%= command.id %> [path]',
+      command: `<%= config.bin %> <%= command.id %> [path]${sectionFlag}`,
     },
     {
       description:
         'This command also has a dry run mode, which can be useful for initial setup and debugging. You can read more about dry run mode in our docs: https://docs.readme.com/main/docs/rdme#dry-run-mode',
-      command: '<%= config.bin %> <%= command.id %> [path] --dry-run',
+      command: `<%= config.bin %> <%= command.id %> [path]${sectionFlag} --dry-run`,
     },
   ];
 
@@ -69,6 +76,9 @@ export function baseFlags(section: Section) {
       break;
     case 'Guides':
       items = 'guides' as const;
+      break;
+    case 'Pages':
+      items = 'pages' as const;
       break;
     case 'Reference':
       items = 'reference pages' as const;

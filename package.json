@@ -188,6 +188,9 @@
       "openapi": {
         "description": "Manage your API definition (e.g., syncing, validation, analysis, conversion, etc.). Supports OpenAPI, Swagger, and Postman collections, in either JSON or YAML formats."
       },
+      "pages": {
+        "description": "Upload or export pages in any section of your ReadMe project."
+      },
       "reference": {
         "description": "Upload or export API Reference pages in your ReadMe project."
       }

@@ -2,8 +2,8 @@ import { Args, Flags } from '@oclif/core';
 
 import { branchFlag, keyFlag } from './flags.js';
 
-type Section = 'Changelog' | 'Custom Pages' | 'Guides' | 'Reference';
-type Command = 'docs' | 'reference' | 'changelog' | 'custompages';
+type Section = 'Changelog' | 'Custom Pages' | 'Guides' | 'Pages' | 'Reference';
+type Command = 'docs' | 'reference' | 'changelog' | 'custompages' | 'pages';
 
 function pluralizeSection(section: Section): string {
   switch (section) {
@@ -15,6 +15,8 @@ function pluralizeSection(section: Section): string {
       return 'Guides';
     case 'Changelog':
       return 'Changelogs';
+    case 'Pages':
+      return 'pages';
     default:
       throw new TypeError(`Unknown section: ${section}`);
   }
@@ -23,12 +25,16 @@ function pluralizeSection(section: Section): string {
 export function summary(section: Section): string {
   const fileType = section === 'Custom Pages' ? 'Markdown or HTML' : 'Markdown';
   const sectionIdentifier = pluralizeSection(section);
+  if (section === 'Pages') {
+    return `Export pages from any section of your ReadMe project to local ${fileType} files.`;
+  }
 
   return `Export ${sectionIdentifier} from your ReadMe project to local ${fileType} files.`;
 }
 
 export function description(section: Section, command: Command): string {
-  const sectionIdentifier = pluralizeSection(section);
+  const sectionIdentifier =
+    section === 'Pages' ? 'pages in the section named by `--section`' : pluralizeSection(section);
 
   return `Downloads ${sectionIdentifier} from your ReadMe project API for the given branch and writes them to a directory to be later uploaded with \`<%= config.bin %> ${command} upload\`.`;
 }
@@ -45,6 +51,23 @@ export function args(section: Section) {
 }
 
 export function examples(section: Section) {
+  if (section === 'Pages') {
+    return [
+      {
+        description: 'Export the pages in the `tutorials` section from the stable branch into `./tutorials`:',
+        command: '<%= config.bin %> <%= command.id %> ./tutorials --section=tutorials',
+      },
+      {
+        description: 'Export the pages in a section from a specific project version:',
+        command: '<%= config.bin %> <%= command.id %> ./tutorials --section=tutorials --branch=1.0',
+      },
+      {
+        description: 'Export a specific version, omitting empty pages:',
+        command: '<%= config.bin %> <%= command.id %> ./tutorials --section=tutorials --branch=1.0 --docs-only',
+      },
+    ];
+  }
+
   const directory = section === 'Custom Pages' ? 'custompages' : section.toLowerCase();
   const usesBranch = section !== 'Changelog';
   const docsOnly = section === 'Guides' || section === 'Reference';
@@ -72,7 +95,7 @@ export function flags(section: Section) {
   return {
     key: keyFlag,
     ...branchFlag(),
-    ...(section === 'Guides' || section === 'Reference'
+    ...(section === 'Guides' || section === 'Pages' || section === 'Reference'
       ? {
           'docs-only': Flags.boolean({
             default: false,
