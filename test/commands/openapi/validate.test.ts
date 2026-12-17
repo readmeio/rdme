@@ -108,6 +108,7 @@ describe('rdme openapi validate', () => {
     ['OpenAPI 3.1', 'yaml', '3.1'],
   ])('should support validating a %s definition (format: %s)', async (_, format, specVersion) => {
     const { result } = await run([require.resolve(`@readme/oas-examples/${specVersion}/${format}/petstore.${format}`)]);
+
     expect(result).toContain(
       `petstore.${format} is a valid ${specVersion === '2.0' ? 'Swagger' : 'OpenAPI'} API definition!`,
     );
@@ -115,16 +116,19 @@ describe('rdme openapi validate', () => {
 
   it('should discover and upload an API definition if none is provided', async () => {
     const result = await run(['--working-directory', './test/__fixtures__/relative-ref-oas']);
+
     expect(result).toMatchSnapshot();
   });
 
   it('should use specified working directory', async () => {
     const result = await run(['petstore.json', '--working-directory', './test/__fixtures__/relative-ref-oas']);
+
     expect(result).toMatchSnapshot();
   });
 
   it('should use specified working directory (legacy flag)', async () => {
     const result = await run(['petstore.json', '--workingDirectory', './test/__fixtures__/relative-ref-oas']);
+
     expect(result).toMatchSnapshot();
   });
 
@@ -135,6 +139,7 @@ describe('rdme openapi validate', () => {
     );
 
     const result = await run(['--working-directory', './test/__fixtures__/nested-gitignored-oas']);
+
     expect(result).toMatchSnapshot();
   });
 
@@ -169,6 +174,7 @@ describe('rdme openapi validate', () => {
 
       try {
         const result = await run([spec]);
+
         expect(result.error).toBeInstanceOf(Error);
         expect(result.error?.message).toBe('cannot convert this definition');
       } finally {

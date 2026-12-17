@@ -494,6 +494,7 @@ B
 
         await expect(run([tmpDir, '--key', key])).resolves.toContain("successfully created '100%'");
         expect(posted).toMatchObject({ slug, title: 'Percent' });
+
         getMock.done();
         postMock.done();
       } finally {
@@ -545,6 +546,7 @@ parentDocSlug: not-a-changelog-field`,
         expect(posted).not.toHaveProperty('parentDocSlug');
         expect(posted).toHaveProperty('body');
         expect(posted).toHaveProperty('lastUpdatedHash');
+
         getMock.done();
         postMock.done();
       } finally {
@@ -569,6 +571,7 @@ parentDocSlug: not-a-changelog-field`,
         await writeChangelog(tmpDir, 'proto.md', 'title: Proto\nslug: __proto__');
 
         await expect(run([tmpDir, '--key', key])).resolves.toContain("successfully created '__proto__'");
+
         getMock.done();
         postMock.done();
       } finally {

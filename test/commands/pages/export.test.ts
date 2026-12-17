@@ -43,6 +43,7 @@ describe.each([
 
   it('should error when folder arg is missing', async () => {
     const output = await run(['--key', key]);
+
     expect(output.error.message).toMatchInlineSnapshot(`
       "Missing 1 required arg:
       folder  Directory to write exported Markdown into.
