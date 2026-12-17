@@ -1,3 +1,9 @@
+## 12.0.1
+
+### Patch Changes
+
+- [#1593](https://github.com/readmeio/rdme/pull/1593) [`81a4412`](https://github.com/readmeio/rdme/commit/81a44126de278ba43239464f3912caf4b1541168) - `rdme docs upload` and `rdme reference upload` now accept the `should_cascade_visibility` frontmatter attribute, following an update to the bundled ReadMe API definition.
+
 ## 12.0.0
 
 ### Major Changes
