@@ -82,16 +82,19 @@ describe('rdme docs migrate', () => {
 
   it('should error out if no path is passed', async () => {
     const output = await run();
+
     expect(output).toMatchSnapshot();
   });
 
   it('should hide warning if `--hide-experimental-warning` flag is passed', async () => {
     const output = await run(['test/__fixtures__/docs/new-docs', '--hide-experimental-warning']);
+
     expect(output).toMatchSnapshot();
   });
 
   it('should error out if no plugins are installed', async () => {
     const output = await run(['test/__fixtures__/docs/new-docs']);
+
     expect(output).toMatchSnapshot();
   });
 
@@ -225,7 +228,9 @@ describe('rdme docs migrate', () => {
 
     expect(output.error).toBeUndefined();
     expect(output.stdout).toContain('1 Markdown files updated via the `test-plugin` plugin');
+
     const written = fs.readFileSync(path.join(outputDir, fixtureDocs, 'new-doc.md'), 'utf8');
+
     expect(written).toContain('title: Migrated title');
     expect((output.result as { stats: MigrationStats }).stats.results['test-plugin'].pages[0]).toMatchObject({
       slug: 'new-doc',
@@ -267,7 +272,9 @@ describe('rdme docs migrate', () => {
     const output = await run([zipPath, '--hide-experimental-warning', '--skip-validation', '--out', outputDir]);
 
     expect(output.error).toBeUndefined();
+
     const stats = (output.result as { stats: MigrationStats }).stats;
+
     expect(stats.unzippedAssetsDir).toBeDefined();
     expect(stats.unzippedAssetsDir).toMatch(/guides$/);
   });

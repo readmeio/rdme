@@ -372,6 +372,7 @@ describe('#createGHA', () => {
       await createGHA.call(ctx, '', commandWithKey, { key, path: './docs' });
 
       expect(mkdirSpy).toHaveBeenCalledWith('.github/workflows', { recursive: true });
+
       existsSpy.mockRestore();
       mkdirSpy.mockRestore();
     });
@@ -405,6 +406,7 @@ describe('#createGHA', () => {
       });
 
       const secretRef = `\${{ secrets.README_API_KEY }}`;
+
       expect(yamlOutput).toContain(`rdme: docs upload ./docs --key=${secretRef} --dry-run --branch=1.0.0`);
       expect(yamlOutput).not.toContain('supersecretKEY');
       expect(yamlOutput).not.toContain('--github');
@@ -433,6 +435,7 @@ describe('#createGHA', () => {
       });
 
       const logged = (ctx.debug as MockInstance).mock.calls.map(call => String(call[0])).join('\n');
+
       expect(logged).not.toContain('rdme_dummy123');
       expect(logged).not.toContain('hunter2hunter2');
       expect(logged).toContain('[REDACTED]');

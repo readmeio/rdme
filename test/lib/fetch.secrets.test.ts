@@ -45,9 +45,11 @@ describe('fetch secret redaction', () => {
     });
 
     const res = await readmeAPIv1Fetch('/api/v1/plain-secret');
+
     await expect(handleAPIv1Res(res)).rejects.toBe(body);
 
     const logged = debugSpy.mock.calls.map(call => String(call[0])).join('\n');
+
     expect(logged).not.toContain('rdme_dummy123');
     expect(logged).toContain('[REDACTED]');
 
@@ -60,7 +62,9 @@ describe('fetch secret redaction', () => {
     const output = await withActionsLogs(async () => {
       const mock = getAPIv1Mock().post('/api/v1/login').reply(200, { apiKey, email: 'a@b.co' });
       const res = await readmeAPIv1Fetch('/api/v1/login', { method: 'post' });
+
       await expect(handleAPIv1Res(res)).resolves.toMatchObject({ apiKey, email: 'a@b.co' });
+
       mock.done();
     });
 
@@ -71,6 +75,7 @@ describe('fetch secret redaction', () => {
 
     const maskAt = output.indexOf(`::add-mask::${apiKey}`);
     const responseDebugAt = output.indexOf('with JSON response:');
+
     expect(maskAt).toBeGreaterThanOrEqual(0);
     expect(responseDebugAt).toBeGreaterThan(maskAt);
     expect(debugLog).not.toContain(apiKey);
@@ -86,7 +91,9 @@ describe('fetch secret redaction', () => {
     const output = await withActionsLogs(async () => {
       const mock = getAPIv2MockForGHA().get('/secret').reply(200, { apiKey, name: 'owl' });
       const res = await readmeAPIv2Fetch.call(command, '/secret', { method: 'get' });
+
       await expect(handleAPIv2Res.call(command, res)).resolves.toMatchObject({ apiKey, name: 'owl' });
+
       mock.done();
     });
 
@@ -112,9 +119,11 @@ describe('fetch secret redaction', () => {
       .reply(200, { ok: true });
 
     const res = await readmeAPIv2Fetch.call(command, '/retry-secret', { method: 'get' }, { retries: 1 });
+
     expect(res.status).toBe(200);
 
     const logged = debugSpy.mock.calls.map(call => call.map(String).join(' ')).join('\n');
+
     expect(logged).not.toContain(apiKey);
     expect(logged).toContain('[REDACTED]');
 
