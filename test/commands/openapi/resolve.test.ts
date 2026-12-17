@@ -48,6 +48,7 @@ describe('openapi resolve', () => {
       prompts.inject(['output.json']);
 
       const result = await run([spec]);
+
       expect(result).toMatchSnapshot();
 
       expect(fsWriteFileSyncSpy).toHaveBeenCalledWith('output.json', expect.any(String));
@@ -62,6 +63,7 @@ describe('openapi resolve', () => {
       prompts.inject(['output.json']);
 
       const { error } = await run([spec]);
+
       expect(error).toStrictEqual(new Error('The file does not contain circular or recursive references.'));
     });
 
@@ -77,6 +79,7 @@ describe('openapi resolve', () => {
       const spec = './test/__fixtures__/no-component-schemas.json';
 
       const { error } = await run([spec]);
+
       expect(error).toStrictEqual(new Error('The file does not contain component schemas.'));
     });
 

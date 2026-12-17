@@ -21,6 +21,7 @@ describe('rdme openapi inspect', () => {
       '@readme/oas-examples/3.1/json/train-travel.json',
     ])('should generate a report for %s', async spec => {
       const { result } = await run([require.resolve(spec)]);
+
       expect(result).toMatchSnapshot();
     });
   });

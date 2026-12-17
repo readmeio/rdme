@@ -6,6 +6,7 @@ import { defineConfig } from 'oxlint';
 export default defineConfig({
   extends: [oxlintConfig, oxlintConfigTS],
   options: {
+    denyWarnings: true,
     reportUnusedDisableDirectives: 'error',
   },
   ignorePatterns: ['.vitest/', 'coverage/', 'dist/', 'dist-gha/'],

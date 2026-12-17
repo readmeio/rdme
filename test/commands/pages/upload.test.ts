@@ -112,6 +112,7 @@ describe.each([
         const { error } = await run([filePath, '--key', key]);
 
         expect(error).toBeUndefined();
+
         mock.done();
       } finally {
         nock.cleanAll();
@@ -136,6 +137,7 @@ describe.each([
         const { error } = await run([filePath, '--key', key]);
 
         expect(error).toBeUndefined();
+
         mock.done();
       } finally {
         nock.cleanAll();
@@ -155,6 +157,7 @@ describe.each([
         const { error } = await run([filePath, '--key', key, '--branch', branch, '--dry-run']);
 
         expect(error).toBeUndefined();
+
         mock.done();
       } finally {
         nock.cleanAll();
@@ -885,7 +888,9 @@ Body
           const result = await run([tmpDir, '--key', key, '--skip-validation', '--max-errors', '-1']);
 
           expect(result.error).toBeUndefined();
+
           const upload = result.result as unknown as FullUploadResults;
+
           expect(upload.created.map(page => page.slug)).toStrictEqual(['good-page']);
           expect(upload.failed.map(page => page.slug)).toStrictEqual(['bad-page']);
           expect(upload.failed[0]?.error).toBeInstanceOf(TypeError);

@@ -300,6 +300,7 @@ describe('secret redaction', () => {
     }
 
     const logged = lines.flat().map(String).join('\n');
+
     expect(logged).toContain('[REDACTED]');
     expect(logged).toContain('a@b.co');
     expect(logged).not.toContain('rdme_dummy123');
@@ -322,6 +323,7 @@ describe('secret redaction', () => {
     }
 
     const logged = lines.flat().map(String).join('\n');
+
     expect(logged).toContain('[REDACTED]');
     expect(logged).toContain('a@b.co');
     expect(logged).not.toContain('rdme_dummy123');

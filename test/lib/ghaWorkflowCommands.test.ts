@@ -112,12 +112,14 @@ describe('GitHub Actions workflow commands', () => {
     it('breaks `::` commands behind whitespace the runner trims', () => {
       for (const prefix of [' ', '   ', '\t', ' ', '\u0085', '　', ' \u0085\t']) {
         const output = neutralizeWorkflowCommands(`ok\n${prefix}${forgedError}`);
+
         expect(output).toBe(`ok\n${prefix}:​:error title=forged::injected`);
       }
     });
 
     it('breaks legacy `##[` commands anywhere in a line', () => {
       const output = neutralizeWorkflowCommands('docs/##[error]forged.md and ##[warning]again');
+
       expect(output).toMatchInlineSnapshot(`"docs/#​#[error]forged.md and #​#[warning]again"`);
     });
 
@@ -127,6 +129,7 @@ describe('GitHub Actions workflow commands', () => {
 
     it('is idempotent', () => {
       const once = neutralizeWorkflowCommands(`  ${forgedError}\n##[error]x`);
+
       expect(neutralizeWorkflowCommands(once)).toBe(once);
     });
   });
@@ -191,6 +194,7 @@ describe('GitHub Actions workflow commands', () => {
 
       const err = stderr.join('');
       const out = stdout.join('');
+
       // `core.debug` is a real command. The runner parses `::debug::` before `##[`.
       expect(out.split('\n').some(line => line.startsWith('::debug::') && line.includes('##[error]forged'))).toBe(true);
       expect(out.split('\n').some(line => /^[\s\u0085]*::error\b/u.test(line))).toBe(false);
@@ -270,6 +274,7 @@ describe('GitHub Actions workflow commands', () => {
       );
       expect(output.stdout).not.toMatch(/^::error title=forged/m);
       expect(stableStdout(output.stdout)).toMatchSnapshot();
+
       scopes.forEach(scope => scope.done());
     });
 
@@ -294,6 +299,7 @@ describe('GitHub Actions workflow commands', () => {
 
       expect(output.error).toBeUndefined();
       expect(stableStdout(output.stdout)).toMatchSnapshot();
+
       scopes.forEach(scope => scope.done());
     });
   });
@@ -326,6 +332,7 @@ describe('GitHub Actions workflow commands', () => {
 
         expect(output.error).toBeUndefined();
         expect(stableStdout(output.stdout)).toMatchSnapshot();
+
         scopes.forEach(scope => scope.done());
       } finally {
         fs.rmSync(specPath, { force: true });
@@ -355,6 +362,7 @@ describe('GitHub Actions workflow commands', () => {
         expect(output.error).toBeUndefined();
         // `exportDocs` resolves the folder, so the logged path is absolute.
         expect(stableStdout(output.stdout).replaceAll(path.resolve(dir), dir)).toMatchSnapshot();
+
         scopes.forEach(scope => scope.done());
       } finally {
         fs.rmSync(dir, { recursive: true, force: true });

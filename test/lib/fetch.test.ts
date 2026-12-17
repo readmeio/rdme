@@ -573,7 +573,9 @@ describe('#readmeAPIv2Fetch()', () => {
       const res = await readmeAPIv2Fetch.call(command, '/test-retry', { method: 'get' });
 
       expect(res.status).toBe(200);
+
       const body = await res.json();
+
       expect(body).toStrictEqual({ success: true });
 
       mock.done();
@@ -642,7 +644,9 @@ describe('#readmeAPIv2Fetch()', () => {
       const res = await readmeAPIv2Fetch.call(command, '/test-success', { method: 'get' });
 
       expect(res.status).toBe(200);
+
       const body = await res.json();
+
       expect(body).toStrictEqual({ data: 'test' });
 
       mock.done();

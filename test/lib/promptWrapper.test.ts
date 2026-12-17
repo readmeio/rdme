@@ -25,6 +25,7 @@ describe('#promptTerminal', () => {
     await promptTerminal(question);
 
     const promptedQuestion = vi.mocked(prompts).mock.calls[0][0] as prompts.PromptObject;
+
     expect(promptedQuestion.onRender).toBeTypeOf('function');
     expect(() => promptedQuestion.onRender?.call({} as never)).toThrow('process.exit(1)');
     expect(exitSpy).toHaveBeenCalledWith(1);
@@ -51,6 +52,7 @@ describe('#promptTerminal', () => {
     ]);
 
     const promptedQuestions = vi.mocked(prompts).mock.calls[0][0] as prompts.PromptObject[];
+
     expect(promptedQuestions).toHaveLength(2);
     expect(promptedQuestions.every(question => typeof question.onRender === 'function')).toBe(true);
   });
@@ -64,6 +66,7 @@ describe('#promptTerminal', () => {
     await promptTerminal({ type: 'text', name: 'email', message: 'Email?' });
 
     const options = vi.mocked(prompts).mock.calls[0][1];
+
     expect(() => options?.onCancel?.({} as never, {})).toThrow('process.exit(1)');
     expect(exitSpy).toHaveBeenCalledWith(1);
     expect(writeSpy.mock.calls.flat().join('')).toContain('Thanks for using rdme');
