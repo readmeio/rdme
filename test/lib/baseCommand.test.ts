@@ -64,6 +64,7 @@ describe('BaseCommand', () => {
       config,
     );
     const logged = await debugDuringInit(command);
+
     expect(logged).not.toContain(password);
     expect(logged).not.toContain(otp);
     expect(logged).toContain('[REDACTED]');
@@ -80,6 +81,7 @@ describe('BaseCommand', () => {
       config,
     );
     const logged = await debugDuringInit(command);
+
     expect(logged).not.toContain(password);
     expect(logged).toContain('[REDACTED]');
     expect(logged).toContain('user@example.com');
@@ -91,6 +93,7 @@ describe('BaseCommand', () => {
     const key = 'rdme_flagkey_998877';
     const command = new DocsUploadCommand(['test/__fixtures__/docs/gha-inject/page.md', '--key', key], config);
     const logged = await debugDuringInit(command);
+
     expect(logged).not.toContain(key);
     expect(logged).toContain('[REDACTED]');
     expect(command.flags.key).toBe(key);

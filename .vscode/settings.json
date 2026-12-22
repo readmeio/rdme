@@ -21,6 +21,8 @@
     "editor.defaultFormatter": "oxc.oxc-vscode"
   },
 
+  "js/ts.experimental.useTsgo": true,
+
   "search.exclude": {
     "**/dist-gha": true,
     "CHANGELOG.md": true,

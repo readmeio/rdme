@@ -9,6 +9,7 @@ import * as secrets from '../../src/lib/secrets.js';
 describe('#normalizeAPIKey()', () => {
   it('returns undefined for missing or whitespace-only values', () => {
     const missing: string | undefined = undefined;
+
     expect(normalizeAPIKey(missing)).toBeUndefined();
     expect(normalizeAPIKey('')).toBeUndefined();
     expect(normalizeAPIKey('   ')).toBeUndefined();

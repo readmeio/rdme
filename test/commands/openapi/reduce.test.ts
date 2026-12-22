@@ -45,6 +45,7 @@ describe('rdme openapi reduce', () => {
         prompts.inject(['tags', ['pet'], 'output.json']);
 
         const { result } = await run([spec]);
+
         expect(result).toBe('Your reduced API definition has been saved to output.json! 🤏');
 
         expect(fsWriteFileSyncSpy).toHaveBeenCalledWith('output.json', expect.any(String));
@@ -87,6 +88,7 @@ describe('rdme openapi reduce', () => {
         prompts.inject(['paths', ['/pet', '/pet/findByStatus'], ['get', 'post'], 'output.json']);
 
         const { result } = await run([spec]);
+
         expect(result).toBe('Your reduced API definition has been saved to output.json! 🤏');
 
         expect(fsWriteFileSyncSpy).toHaveBeenCalledWith('output.json', expect.any(String));
@@ -101,6 +103,7 @@ describe('rdme openapi reduce', () => {
         prompts.inject(['paths', ['/pet'], [], 'output.json']);
 
         const { result, error } = await run([spec]);
+
         expect(error).toBeUndefined();
         expect(result).toBe('Your reduced API definition has been saved to output.json! 🤏');
         expect(Object.keys(reducedSpec.paths)).toContain('/pet');
@@ -175,6 +178,7 @@ describe('rdme openapi reduce', () => {
       const spec = require.resolve(`@readme/oas-examples/2.0/${format}/petstore.${format}`);
 
       const { error } = await run([spec]);
+
       expect(error).toMatchSnapshot();
     });
 
@@ -184,6 +188,7 @@ describe('rdme openapi reduce', () => {
       prompts.inject(['tags', ['unknown-tag'], 'output.json']);
 
       const { error } = await run([spec]);
+
       expect(error).toMatchSnapshot();
     });
 
@@ -193,6 +198,7 @@ describe('rdme openapi reduce', () => {
       prompts.inject(['paths', ['unknown-path'], 'output.json']);
 
       const { error } = await run([spec]);
+
       expect(error).toMatchSnapshot();
     });
 
@@ -200,6 +206,7 @@ describe('rdme openapi reduce', () => {
       const spec = require.resolve('@readme/oas-examples/3.0/json/petstore.json');
 
       const { error } = await run([spec, '--tag', 'tag1', '--tag', 'tag2', '--path', '/path']);
+
       expect(error).toMatchSnapshot();
     });
 
@@ -207,6 +214,7 @@ describe('rdme openapi reduce', () => {
       const spec = require.resolve('@readme/oas-examples/3.0/json/petstore.json');
 
       const { error } = await run([spec, '--tag', 'tag1', '--tag', 'tag2', '--method', 'get']);
+
       expect(error).toMatchSnapshot();
     });
 
@@ -214,6 +222,7 @@ describe('rdme openapi reduce', () => {
       const spec = require.resolve('@readme/oas-examples/3.0/json/petstore.json');
 
       const { error } = await run([spec, '--path', '/unknown-path']);
+
       expect(error).toMatchSnapshot();
     });
   });

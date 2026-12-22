@@ -48,10 +48,12 @@ describe('glossary upload', () => {
       .patch(endpoint, { terms: [a] })
       .reply(200, result);
     const output = await run([file, '--key', key]);
+
     expect(output.error).toBeUndefined();
     expect(output.result).toStrictEqual(result);
     expect(output.stdout).toContain('Glossary uploaded: 1 added, 0 updated, 0 removed.');
     expect(output.stderr).toContain('Ignoring group_terms');
+
     mock.done();
   });
 
@@ -64,8 +66,10 @@ describe('glossary upload', () => {
         data: { terms: [], changes: { ...changes, added: 0 } },
       });
     const output = await run([file, '--key', key, '--replace']);
+
     expect(output.error).toBeUndefined();
     expect(output.stderr).not.toContain('Ignoring group_terms');
+
     mock.done();
   });
 
@@ -80,12 +84,14 @@ describe('glossary upload', () => {
   ])('rejects invalid upload input before making requests: $input', async ({ input, message }) => {
     await fs.writeFile(file, JSON.stringify(input));
     const output = await run([file, '--key', key]);
+
     expect(output.error?.message).toContain(message);
   });
 
   it('reports malformed JSON before making requests', async () => {
     await fs.writeFile(file, '{');
     const output = await run([file, '--key', key]);
+
     expect(output.error?.message).toContain('expected a valid JSON glossary file');
   });
 
@@ -96,8 +102,10 @@ describe('glossary upload', () => {
       .get(endpoint)
       .reply(200, { data: { terms: [a], group_terms: null } });
     const output = await run([file, '--key', key, '--dry-run']);
+
     expect(output.error).toBeUndefined();
     expect(output.result).toStrictEqual({ data: { terms: [b, a] }, dry_run: true });
+
     mock.done();
   });
 });
@@ -119,11 +127,14 @@ describe('glossary export', () => {
       .reply(200, { data });
     const destination = path.join(directory, 'nested', 'glossary.json');
     const output = await run([destination, '--key', key, ...(includeGroup ? ['--include-group'] : [])]);
+
     expect(output.error).toBeUndefined();
 
     const expected = groupTerms === null ? { terms: [a, b] } : data;
+
     expect(JSON.parse(await fs.readFile(destination, 'utf8'))).toStrictEqual(expected);
     expect(output.result).toStrictEqual(expected);
+
     mock.done();
   });
 });

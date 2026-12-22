@@ -1015,6 +1015,7 @@ describe('rdme openapi upload', () => {
 
           expect(error).toBeUndefined();
           expect(stdout).toContain(`Branch: ${prerelease}`);
+
           mock.done();
         } finally {
           nock.cleanAll();
@@ -1055,7 +1056,9 @@ describe('rdme openapi upload', () => {
           const { error } = await run([filename, '--key', key, '--branch', 'stable', '--slug', '../secret.json']);
 
           expect(error?.message).toBe(`Invalid slug in ${filename}: slugs must be a single URL-safe path segment.`);
+
           list.done();
+
           expect(upload.pendingMocks()).toHaveLength(1);
         } finally {
           nock.cleanAll();
