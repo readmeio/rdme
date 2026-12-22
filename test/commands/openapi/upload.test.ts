@@ -194,7 +194,7 @@ describe('rdme openapi upload', () => {
       mock.done();
     });
 
-    it('bundles an external message without rewriting channel message references', async () => {
+    it('bundles external messages and servers while preserving channel references', async () => {
       const file = path.join(directory, 'orders.yaml');
       const operations = {
         sendOrder: {
@@ -203,12 +203,16 @@ describe('rdme openapi upload', () => {
           messages: [{ $ref: '#/channels/orders/messages/order' }],
         },
       };
-      const channels = {
-        orders: { address: 'orders.created', messages: { order: { $ref: '#/components/messages/order' } } },
-      };
+      const server = { host: 'example.com', protocol: 'amqp' };
+      const servers = { live: { $ref: '#/components/servers/main' } };
       const external = { $ref: './messages.yaml#/channels/source/messages/order' };
-      const components = { messages: { order: external, orderAlias: { ...external } } };
-      await fs.writeFile(file, dumpYAML({ ...definition, channels, operations, components }));
+      const channels = {
+        audit: { messages: { order: external } },
+        orders: { messages: { order: { ...external } }, servers: [{ $ref: '#/servers/live' }] },
+      };
+      const components = { servers: { main: { $ref: './server.json' } } };
+      await fs.writeFile(file, dumpYAML({ ...definition, channels, operations, servers, components }));
+      await fs.writeFile(path.join(directory, 'server.json'), JSON.stringify(server));
       await fs.writeFile(
         path.join(directory, 'messages.yaml'),
         'channels: { source: { messages: { order: { payload: { type: string } } } } }',
@@ -219,14 +223,16 @@ describe('rdme openapi upload', () => {
         .post('/branches/stable/apis', body => {
           expect(loadYAML(uploadedSchema(body))).toStrictEqual({
             ...definition,
-            channels,
             operations,
-            components: {
-              messages: {
-                order: { payload: { type: 'string' } },
-                orderAlias: { $ref: '#/components/messages/order' },
+            servers,
+            channels: {
+              audit: { messages: { order: { payload: { type: 'string' } } } },
+              orders: {
+                messages: { order: { $ref: '#/channels/audit/messages/order' } },
+                servers: channels.orders.servers,
               },
             },
+            components: { servers: { main: server } },
           });
 
           return true;

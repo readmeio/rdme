@@ -7,7 +7,7 @@ import { $RefParser } from '@apidevtools/json-schema-ref-parser';
 import { readFileInsideRoot } from '@readme/openapi-parser/lib/files';
 import chalk from 'chalk';
 import OASNormalize from 'oas-normalize';
-import { getAPIDefinitionType } from 'oas-normalize/lib/utils';
+import { getAPIDefinitionType, prepareURL } from 'oas-normalize/lib/utils';
 import ora from 'ora';
 
 import isCI from './isCI.js';
@@ -219,8 +219,8 @@ export default async function prepareOas(this: OpenAPICommands) {
   if (specType === 'AsyncAPI') {
     try {
       const root = oas.type === 'path' ? pathsRoot : undefined;
-      const source = root ? await realpath(specPath) : oas.type === 'url' ? specPath : '';
-      const channelRefs = new Map<{ $ref?: string }, string>();
+      const source = root ? await realpath(specPath) : oas.type === 'url' ? prepareURL(specPath).url : '';
+      const rootRefs = new Map<{ $ref?: string }, string>();
       const parser = new $RefParser<Record<string, unknown>>();
       const bundled = await parser.bundle(source, await oas.load(), {
         bundle: {
@@ -228,18 +228,19 @@ export default async function prepareOas(this: OpenAPICommands) {
           optimizeInternalRefs: false,
           onBundle(ref, node, parent, key) {
             if (key !== 'channel' && !Array.isArray(parent)) return;
-            const fragment = ref.indexOf('#/channels/');
-            if (fragment !== -1) channelRefs.set(node, ref.slice(fragment));
+            const fragment = ref.search(/#\/(?:channels|servers)\//);
+            if (fragment !== -1) rootRefs.set(node, ref.slice(fragment));
           },
         },
         resolve: {
           file: root ? { read: file => readFileInsideRoot(decodeURIComponent(file.url), root) } : false,
         },
       });
-      // AsyncAPI operations must reference channels and their messages through the root channels map.
-      for (const [node, ref] of channelRefs) {
+      // AsyncAPI requires operation and channel references to go through the root channels and servers.
+      for (const [node, ref] of rootRefs) {
         if (
-          node.$ref?.startsWith('#/components/') &&
+          node.$ref?.startsWith('#/') &&
+          node.$ref !== ref &&
           parser.$refs.exists(ref) &&
           parser.$refs.get(ref) === parser.$refs.get(node.$ref)
         ) {
