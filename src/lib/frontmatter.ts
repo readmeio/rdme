@@ -14,6 +14,8 @@ import { load as loadYAML } from 'js-yaml';
 
 import { isRecord } from '../utils.js';
 
+import { withSection } from './pageSection.js';
+
 // workaround from here: https://github.com/ajv-validator/ajv-formats/issues/85#issuecomment-2262652443
 const addFormats = _addFormats as unknown as typeof _addFormats.default;
 
@@ -29,6 +31,16 @@ export function parse(content: string) {
 
   const loaded = loadYAML(match[1]);
   return isRecord(loaded) ? loaded : null;
+}
+
+/**
+ * The APIv1 migration mappings only know which section a category or parent page lived in before
+ * the migration, so for `pages` commands we point their URIs at the section being uploaded to.
+ */
+function mappedUri(this: APIv2PageCommands, uri: string, type: 'category' | 'parent'): string {
+  if (this.route !== 'pages') return uri;
+
+  return withSection(uri, this.flags.section, type);
 }
 
 /**
@@ -109,7 +121,7 @@ export function fix(
     ) {
       const uri = mappings.categories[data.category as string];
       updatedData.category = {
-        uri: uri || `uri-that-does-not-map-to-${data.category}`,
+        uri: uri ? mappedUri.call(this, uri, 'category') : `uri-that-does-not-map-to-${data.category}`,
       };
       fixableErrorCount += 1;
     } else if (error.keyword === 'additionalProperties') {
@@ -169,7 +181,7 @@ export function fix(
                   {
                     const uri = mappings.parentPages[extractedValue as string];
                     if (uri) {
-                      updatedData.parent = { uri };
+                      updatedData.parent = { uri: mappedUri.call(this, uri, 'parent') };
                     }
                   }
                   break;

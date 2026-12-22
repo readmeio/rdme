@@ -1,5 +1,6 @@
 import type { APIv2PageCommands, CommandClass } from '../index.js';
 import type { APIv2ErrorResponse } from './apiError.js';
+import type { SectionKind } from './pageSection.js';
 import type { SpecFileType } from './prepareOas.js';
 import type { Hook } from '@oclif/core';
 import type { SchemaObject } from 'oas/types';
@@ -585,16 +586,26 @@ export async function fetchMappings(this: CommandClass['prototype']): Promise<Ma
 /**
  * Fetches the schema for the current route from the OpenAPI description for ReadMe API v2.
  */
-export function fetchSchema(this: APIv2PageCommands): SchemaObject {
+export function fetchSchema(
+  this: APIv2PageCommands,
+  /** For `pages` commands, whether the section holds guide or reference pages (if known). */
+  sectionKind?: SectionKind,
+): SchemaObject {
   if (this.route === 'pages') {
-    // A section holds either guide or reference pages, and the Pages API accepts either shape. We
-    // validate against the reference page shape because it is a superset of the guide page shape;
-    // the API rejects reference-only attributes when they are sent to a guide section.
+    // A section holds either guide or reference pages, and the Pages API accepts either shape. When
+    // we don't know which kind of section this is we validate against the reference page shape,
+    // which is a superset of the guide page shape, and leave the API to reject reference-only
+    // attributes sent to a guide section.
     const { anyOf } =
       readmeAPIv2Oas.paths['/branches/{branch}/pages/{section}/{slug}'].patch.requestBody.content['application/json']
         .schema;
 
-    return anyOf.find(schema => 'api' in schema.properties) ?? anyOf[0];
+    const reference = anyOf.find(schema => 'api' in schema.properties) ?? anyOf[0];
+    if (sectionKind === 'guide') {
+      return anyOf.find(schema => schema !== reference) ?? reference;
+    }
+
+    return reference;
   }
 
   const oasPath =

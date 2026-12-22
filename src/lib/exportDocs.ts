@@ -60,7 +60,18 @@ interface SkippedPageMeta {
  *
  */
 function scrub(data: GeneralRequestSchema): Record<string, unknown> | null | undefined {
-  const denylist = new Set(['api', 'href', 'links', 'processing_status', 'project', 'renderable', 'updated_at', 'uri']);
+  const denylist = new Set([
+    'api',
+    // Read-only on reference pages from the Pages API; uploads don't accept it.
+    'api_config',
+    'href',
+    'links',
+    'processing_status',
+    'project',
+    'renderable',
+    'updated_at',
+    'uri',
+  ]);
 
   /** API defaults (to ensure we omit these when they're unchanged) */
   const DEFAULTS = {

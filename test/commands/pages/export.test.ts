@@ -944,4 +944,49 @@ An order was created.`,
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('should not export `api_config` since uploads do not accept it', async () => {
+    const tmpDir = tempExportDir();
+    try {
+      const mock = getAPIv2Mock({ authorization })
+        .get('/branches/stable/categories/reference')
+        .reply(200, { data: [{ title: 'Getting Started' }] })
+        .get('/branches/stable/categories/reference/Getting%20Started/pages')
+        .reply(200, { data: [{ slug: 'authentication' }] })
+        .get('/branches/stable/pages/reference/authentication')
+        .reply(200, {
+          kind: 'reference',
+          data: {
+            slug: 'authentication',
+            title: 'Authentication',
+            type: 'api_config',
+            api_config: 'authentication',
+            content: { body: 'How to authenticate.' },
+            category: { uri: '/branches/stable/categories/reference/getting-started' },
+            uri: '/branches/stable/reference/authentication',
+          },
+        });
+
+      const output = await run([tmpDir, '--key', key, '--section', 'reference']);
+
+      expect(output.error).toBeUndefined();
+      expect(fs.writeFileSync).toHaveBeenCalledWith(
+        path.join(tmpDir, '.temp_download', 'authentication.md'),
+        `---
+category:
+  uri: getting-started
+position: 0
+slug: authentication
+title: Authentication
+type: api_config
+---
+How to authenticate.`,
+        { encoding: 'utf-8' },
+      );
+
+      mock.done();
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

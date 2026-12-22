@@ -9,6 +9,7 @@ import prompts from 'prompts';
 import { fix, writeFixes } from './frontmatter.js';
 import isCI from './isCI.js';
 import { oraOptions } from './logger.js';
+import { fetchSectionKind } from './pageSection.js';
 import promptTerminal from './promptWrapper.js';
 import { fetchMappings, fetchSchema } from './readmeAPIFetch.js';
 
@@ -26,7 +27,8 @@ export async function validateFrontmatter(
 
   const validationSpinner = ora({ ...oraOptions() }).start('🔬 Validating frontmatter data...');
 
-  const schema = fetchSchema.call(this);
+  const sectionKind = this.route === 'pages' ? await fetchSectionKind.call(this) : undefined;
+  const schema = fetchSchema.call(this, sectionKind);
   const mappings = await fetchMappings.call(this);
 
   // validate the files, prompt user to fix if necessary

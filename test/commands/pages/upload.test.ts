@@ -12,6 +12,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import GuidesCommand from '../../../src/commands/docs/upload.js';
 import PagesCommand from '../../../src/commands/pages/upload.js';
 import ReferenceCommand from '../../../src/commands/reference/upload.js';
+import config from '../../../src/lib/config.js';
 import { MAX_RETRIES } from '../../../src/lib/readmeAPIFetch.js';
 import { getAPIv1Mock, getAPIv2Mock, getAPIv2MockForGHA } from '../../helpers/get-api-mock.js';
 import { githubActionsEnv } from '../../helpers/git-mock.js';
@@ -19,6 +20,19 @@ import { runCommand } from '../../helpers/oclif.js';
 
 const key = 'rdme_123';
 const authorization = `Bearer ${key}`;
+
+/**
+ * Before uploading, `pages upload` confirms that the section exists and looks up whether it holds
+ * guide or reference pages. These mocks don't match on headers so that they cover every request
+ * variant (e.g., from GitHub Actions) in the shared suites below.
+ */
+function mockSection(section: string, kind: 'guide' | 'reference' = 'reference') {
+  return nock(config.host.v2)
+    .get(new RegExp(`/branches/[^/]+/categories/${section}$`))
+    .reply(200, { total: 0, data: [] })
+    .get('/search/sections')
+    .reply(200, { total: 1, data: [{ directory: section, icon: null, kind, name: section }] });
+}
 
 async function writePage(dir: string, name: string, slug: string) {
   const filePath = path.join(dir, name);
@@ -46,6 +60,10 @@ describe.each([
   });
 
   beforeEach(() => {
+    if (topic === 'pages') {
+      mockSection(section).persist();
+    }
+
     getAPIv1Mock().get('/api/v1/migration').basicAuth({ user: key }).reply(201, {
       categories: {},
       parentPages: {},
@@ -60,6 +78,7 @@ describe.each([
   afterEach(() => {
     prompts.override({});
     vi.restoreAllMocks();
+    nock.cleanAll();
   });
 
   describe('given a slug or branch that is not one path segment', () => {
@@ -385,6 +404,10 @@ describe.each([
 
       it('should fix the frontmatter issues in the file and insert the proper category mapping', async () => {
         nock.cleanAll();
+        if (topic === 'pages') {
+          mockSection(section).persist();
+        }
+
         const mappingsMock = getAPIv1Mock()
           .get('/api/v1/migration')
           .basicAuth({ user: key })
@@ -1363,6 +1386,160 @@ Body
       expect(fs.writeFileSync).not.toHaveBeenCalled();
 
       mock.done();
+    });
+  });
+});
+
+describe('rdme pages upload', () => {
+  const run = runCommand(PagesCommand);
+  let tmpDir: string;
+
+  async function writeEndpointPage() {
+    const filePath = path.join(tmpDir, 'create-order.md');
+    await fs.promises.writeFile(
+      filePath,
+      [
+        '---',
+        'title: Create an order',
+        'category:',
+        '  uri: orders',
+        'type: endpoint',
+        'api:',
+        '  method: post',
+        '  path: /orders',
+        '  uri: /branches/stable/apis/orders.json',
+        '---',
+        '',
+        'Body',
+        '',
+      ].join('\n'),
+    );
+
+    return filePath;
+  }
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rdme-pages-section-'));
+    getAPIv1Mock().get('/api/v1/migration').basicAuth({ user: key }).reply(201, { categories: {}, parentPages: {} });
+  });
+
+  afterEach(() => {
+    nock.cleanAll();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('should fail once, before uploading anything, if the section does not exist', async () => {
+    await writePage(tmpDir, 'first.md', 'first');
+    await writePage(tmpDir, 'second.md', 'second');
+
+    const sectionMock = getAPIv2Mock({ authorization })
+      .get('/branches/stable/categories/tutorails')
+      .reply(404, { title: 'Not Found' });
+
+    const pageMock = getAPIv2Mock({ authorization })
+      .get('/branches/stable/pages/tutorails/first')
+      .reply(404)
+      .get('/branches/stable/pages/tutorails/second')
+      .reply(404);
+
+    const { error } = await run([tmpDir, '--key', key, '--section', 'tutorails']);
+
+    expect(error?.message).toBe(
+      'The "tutorails" section doesn\'t exist on the "stable" branch of your ReadMe project. Check that `--section` matches the directory name of one of your project\'s sections.',
+    );
+    expect(pageMock.pendingMocks()).toHaveLength(2);
+
+    sectionMock.done();
+  });
+
+  it('should check the section even when skipping validation', async () => {
+    const filePath = await writePage(tmpDir, 'first.md', 'first');
+
+    const sectionMock = getAPIv2Mock({ authorization }).get('/branches/stable/categories/tutorails').reply(404);
+
+    const { error } = await run([filePath, '--key', key, '--section', 'tutorails', '--skip-validation']);
+
+    expect(error?.message).toContain('The "tutorails" section doesn\'t exist');
+
+    sectionMock.done();
+  });
+
+  describe('and the command is being run in a CI environment', () => {
+    beforeEach(githubActionsEnv.before);
+
+    afterEach(githubActionsEnv.after);
+
+    it('should flag reference page attributes before uploading to a guide section', async () => {
+      const filePath = await writeEndpointPage();
+      const mock = mockSection('tutorials', 'guide');
+
+      const { error } = await run([filePath, '--key', key, '--section', 'tutorials', '--dry-run']);
+
+      expect(error?.message).toContain('1 file(s) have issues that should be fixed before uploading to ReadMe.');
+
+      mock.done();
+    });
+
+    it('should accept reference page attributes when uploading to a reference section', async () => {
+      const filePath = await writeEndpointPage();
+      const mock = mockSection('tutorials', 'reference');
+      const pageMock = getAPIv2MockForGHA({ authorization })
+        .get('/branches/stable/pages/tutorials/create-order')
+        .reply(404);
+
+      const { error, result } = await run([filePath, '--key', key, '--section', 'tutorials', '--dry-run']);
+
+      expect(error).toBeUndefined();
+      expect((result as FullUploadResults).created).toHaveLength(1);
+
+      mock.done();
+      pageMock.done();
+    });
+
+    it('should fall back to accepting reference page attributes if Enterprise projects disagree on the section kind', async () => {
+      const filePath = await writeEndpointPage();
+      const mock = nock(config.host.v2)
+        .get('/branches/stable/categories/tutorials')
+        .reply(200, { total: 0, data: [] })
+        .get('/search/sections')
+        .reply(200, {
+          total: 2,
+          data: [
+            { directory: 'tutorials', icon: null, kind: 'guide', name: 'Child project tutorials' },
+            { directory: 'tutorials', icon: null, kind: 'reference', name: 'Tutorials' },
+          ],
+        });
+      const pageMock = getAPIv2MockForGHA({ authorization })
+        .get('/branches/stable/pages/tutorials/create-order')
+        .reply(404);
+
+      const { error, result } = await run([filePath, '--key', key, '--section', 'tutorials', '--dry-run']);
+
+      expect(error).toBeUndefined();
+      expect((result as FullUploadResults).created).toHaveLength(1);
+
+      mock.done();
+      pageMock.done();
+    });
+
+    it('should fall back to accepting reference page attributes if the section kind cannot be looked up', async () => {
+      const filePath = await writeEndpointPage();
+      const mock = nock(config.host.v2)
+        .get('/branches/stable/categories/tutorials')
+        .reply(200, { total: 0, data: [] })
+        .get('/search/sections')
+        .reply(500, { title: 'Internal Server Error' });
+      const pageMock = getAPIv2MockForGHA({ authorization })
+        .get('/branches/stable/pages/tutorials/create-order')
+        .reply(404);
+
+      const { error, result } = await run([filePath, '--key', key, '--section', 'tutorials', '--dry-run']);
+
+      expect(error).toBeUndefined();
+      expect((result as FullUploadResults).created).toHaveLength(1);
+
+      mock.done();
+      pageMock.done();
     });
   });
 });
