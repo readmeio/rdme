@@ -1,3 +1,22 @@
+## 12.1.0
+
+### Minor Changes
+
+- [#1592](https://github.com/readmeio/rdme/pull/1592) [`6fa782f`](https://github.com/readmeio/rdme/commit/6fa782f587a02c03ae250d7ad3b5588224f709ba) - New `rdme pages upload` and `rdme pages export` commands work with any section of your project, including guide and reference sections you have added. Pick the section with `--section` (e.g., `rdme pages upload ./tutorials --section=tutorials`).
+
+### Patch Changes
+
+- [#1597](https://github.com/readmeio/rdme/pull/1597) [`0f29780`](https://github.com/readmeio/rdme/commit/0f2978053ffbb1412f4dde2c6e8f73e0a765b53c) - chore(deps-dev): bump http-cache-semantics from 4.2.0 to 4.3.0
+
+- [#1598](https://github.com/readmeio/rdme/pull/1598) [`a3058f8`](https://github.com/readmeio/rdme/commit/a3058f8ca3b22270fb25ebdf3e677a0570d7a1f7) - A few fixes for `rdme pages upload` and `rdme pages export`:
+  
+  - `rdme pages upload` now stops with one clear error when `--section` doesn't match a section in your project, instead of failing on every file.
+  - When uploading to a guide section, frontmatter is now checked against what guide pages accept, so reference-only attributes like `api` get caught before anything is uploaded.
+  - Legacy `category` and `parentDoc` IDs that get autofixed during `rdme pages upload` now point at the section you're uploading to.
+  - `rdme pages export` no longer writes `api_config` into frontmatter, which `rdme pages upload` would then reject.
+
+- [#1593](https://github.com/readmeio/rdme/pull/1593) [`81a4412`](https://github.com/readmeio/rdme/commit/81a44126de278ba43239464f3912caf4b1541168) - `rdme docs upload` and `rdme reference upload` now accept the `should_cascade_visibility` frontmatter attribute, following an update to the bundled ReadMe API definition.
+
 ## 12.0.0
 
 ### Major Changes
