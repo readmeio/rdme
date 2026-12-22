@@ -66,6 +66,7 @@ describe('#fix (pages upload, section contents)', () => {
   beforeEach(async () => {
     const oclifConfig = await setupOclifConfig();
     command = new PagesUploadCommand([], oclifConfig);
+    command.flags = { section: 'tutorials' } as PagesUploadCommand['flags'];
     schema = fetchSchema.call(command);
   });
 
@@ -101,6 +102,52 @@ describe('#fix (pages upload, section contents)', () => {
     expect(result.fixableErrorCount).toBe(1);
     expect(result.updatedData).toStrictEqual({ title: 'Hello, world!', category: { uri: 'sup' } });
   });
+
+  it('should reject reference page attributes when the section holds guide pages', () => {
+    const guideSchema = fetchSchema.call(command, 'guide');
+    const data = {
+      title: 'Create an order',
+      category: { uri: 'orders' },
+      api: { method: 'post', path: '/orders', uri: '/branches/stable/apis/orders.json' },
+    };
+
+    const result = fix.call(command, data, guideSchema, emptyMappings);
+
+    expect(guideSchema.anyOf).toBeUndefined();
+    expect(guideSchema.properties).not.toHaveProperty('api');
+    expect(result.hasIssues).toBe(true);
+    expect(result.updatedData).toStrictEqual({ title: 'Create an order', category: { uri: 'orders' } });
+  });
+
+  it('should point category and parent page URIs from the migration mappings at the section', () => {
+    const data = {
+      title: 'Hello, world!',
+      category: '5f92cbf10cf217478ba93561',
+      parentDoc: '5f92cbf10cf217478ba93562',
+    };
+
+    const result = fix.call(command, data, schema, {
+      categories: { '5f92cbf10cf217478ba93561': '/branches/stable/categories/guides/Getting Started' },
+      parentPages: { '5f92cbf10cf217478ba93562': '/branches/stable/guides/some-parent' },
+    });
+
+    expect(result.updatedData).toStrictEqual({
+      title: 'Hello, world!',
+      category: { uri: '/branches/stable/categories/tutorials/Getting Started' },
+      parent: { uri: '/branches/stable/tutorials/some-parent' },
+    });
+  });
+
+  it('should leave mapped slugs alone since they are built into URIs for the section on upload', () => {
+    const data = { title: 'Hello, world!', category: '5f92cbf10cf217478ba93561' };
+
+    const result = fix.call(command, data, schema, {
+      categories: { '5f92cbf10cf217478ba93561': 'getting-started' },
+      parentPages: {},
+    });
+
+    expect(result.updatedData).toStrictEqual({ title: 'Hello, world!', category: { uri: 'getting-started' } });
+  });
 });
 
 describe.each([
@@ -117,6 +164,10 @@ describe.each([
   beforeEach(async () => {
     const oclifConfig = await setupOclifConfig();
     command = new Command([], oclifConfig);
+    if (command instanceof PagesUploadCommand) {
+      command.flags = { section: 'tutorials' } as PagesUploadCommand['flags'];
+    }
+
     schema = fetchSchema.call(command);
   });
 

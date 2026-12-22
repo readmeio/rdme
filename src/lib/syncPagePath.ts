@@ -9,7 +9,7 @@ import ora from 'ora';
 
 import { APIv2Error } from './apiError.js';
 import { oraOptions } from './logger.js';
-import { pageRoute, pageSection } from './pageSection.js';
+import { assertSectionExists, pageRoute, pageSection } from './pageSection.js';
 import { allowedMarkdownExtensions, findPages } from './readPage.js';
 import { decodeURILastSegment } from './safePath.js';
 import { assertSlug } from './slug.js';
@@ -343,6 +343,15 @@ export default async function syncPagePath(this: APIv2PageUploadCommands): Promi
 
   let unsortedFiles = await findPages.call(this, pathInput, validFileExtensions);
 
+  // Refuse a branch that is not one URL segment before any request goes out.
+  if (this.route !== 'changelogs') {
+    assertSlug(this.flags.branch, pathInput);
+  }
+
+  if (this.route === 'pages') {
+    await assertSectionExists.call(this);
+  }
+
   if (skipValidation) {
     this.warn('Skipping pre-upload validation of the Markdown file(s). This is not recommended.');
   } else {
@@ -371,12 +380,8 @@ export default async function syncPagePath(this: APIv2PageUploadCommands): Promi
       ? (unsortedFiles as PageMetadata<PageRequestSchema<typeof this.route>>[])
       : sortFiles(unsortedFiles as PageMetadata<GuidesOrReferenceRequestSchema>[]);
 
-  // Refuse a slug or branch that is not one URL segment before any page request,
-  // including a sibling that would otherwise upload first.
-  if (this.route !== 'changelogs') {
-    assertSlug(this.flags.branch, pathInput);
-  }
-
+  // Refuse a slug that is not one URL segment before any page request, including a sibling that
+  // would otherwise upload first.
   for (const fileData of sortedFiles) {
     if (Object.keys(fileData.data).length) {
       assertSlug(fileData.slug, fileData.filePath);
