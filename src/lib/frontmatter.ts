@@ -105,7 +105,7 @@ export function fix(
     if (
       error.instancePath === '/category' &&
       error.keyword === 'type' &&
-      (this.route === 'guides' || this.route === 'reference')
+      (this.route === 'guides' || this.route === 'pages' || this.route === 'reference')
     ) {
       const uri = mappings.categories[data.category as string];
       updatedData.category = {
@@ -144,6 +144,7 @@ export function fix(
               }
               break;
             case 'guides':
+            case 'pages':
             case 'reference':
               switch (badKey) {
                 case 'excerpt':

@@ -9,6 +9,7 @@ import nock from 'nock';
 import { afterEach, beforeEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import DocsExportCommand from '../../../src/commands/docs/export.js';
+import PagesExportCommand from '../../../src/commands/pages/export.js';
 import ReferenceExportCommand from '../../../src/commands/reference/export.js';
 import * as safePath from '../../../src/lib/safePath.js';
 import { getAPIv2Mock } from '../../helpers/get-api-mock.js';
@@ -21,14 +22,20 @@ function tempExportDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'rdme-docs-export-test-'));
 }
 
+/**
+ * - `route` is where pages are read from in the API.
+ * - `section` is what categories are listed by and what category and parent page URIs contain.
+ */
 describe.each([
-  ['docs', DocsExportCommand, 'guides'],
-  ['reference', ReferenceExportCommand, 'reference'],
-] as const)('rdme %s upload', (topic, Command, route) => {
+  ['docs', DocsExportCommand, { route: 'guides', section: 'guides', flags: [] }],
+  ['reference', ReferenceExportCommand, { route: 'reference', section: 'reference', flags: [] }],
+  ['pages', PagesExportCommand, { route: 'pages/tutorials', section: 'tutorials', flags: ['--section', 'tutorials'] }],
+] as const)('rdme %s export', (_topic, Command, { route, section, flags }) => {
   let run: (args?: string[]) => OclifOutput;
 
   beforeAll(() => {
-    run = runCommand(Command);
+    const runWithoutFlags = runCommand(Command);
+    run = (args?: string[]) => runWithoutFlags([...(args ?? []), ...flags]);
   });
 
   beforeEach(() => {
@@ -55,9 +62,9 @@ describe.each([
     const tmpDir = tempExportDir();
     try {
       const mock = getAPIv2Mock({ authorization })
-        .get(`/branches/stable/categories/${route}`)
+        .get(`/branches/stable/categories/${section}`)
         .reply(200, { data: [{ title: 'Main' }] })
-        .get(`/branches/stable/categories/${route}/Main/pages`)
+        .get(`/branches/stable/categories/${section}/Main/pages`)
         .reply(200, { data: [{ slug: 'intro' }] })
         .get(`/branches/stable/${route}/intro`)
         .reply(200, {
@@ -66,7 +73,7 @@ describe.each([
             title: 'Introduction',
             type: 'basic',
             content: { body: 'Hello world' },
-            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${route}/main` },
+            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${section}/main` },
           },
         });
 
@@ -102,9 +109,9 @@ Hello world`),
     const tmpDir = tempExportDir();
     try {
       const mock = getAPIv2Mock({ authorization })
-        .get(`/branches/stable/categories/${route}`)
+        .get(`/branches/stable/categories/${section}`)
         .reply(200, { data: [{ title: 'Docs' }] })
-        .get(`/branches/stable/categories/${route}/Docs/pages`)
+        .get(`/branches/stable/categories/${section}/Docs/pages`)
         .reply(200, { data: [{ slug: 'parent-doc' }, { slug: 'child-doc' }] })
         .get(`/branches/stable/${route}/parent-doc`)
         .reply(200, {
@@ -113,7 +120,7 @@ Hello world`),
             title: 'Parent',
             type: 'basic',
             content: { body: 'Parent body' },
-            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${route}/docs` },
+            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${section}/docs` },
           },
         })
         .get(`/branches/stable/${route}/child-doc`)
@@ -123,8 +130,8 @@ Hello world`),
             title: 'Child',
             type: 'basic',
             content: { body: 'Child body' },
-            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${route}/docs` },
-            parent: { uri: `https://api.readme.com/v2/branches/stable/${route}/parent-doc` },
+            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${section}/docs` },
+            parent: { uri: `https://api.readme.com/v2/branches/stable/${section}/parent-doc` },
           },
         });
 
@@ -183,9 +190,9 @@ Child body`),
     try {
       const evilCategory = '%2e%2e%2fescape';
       const mock = getAPIv2Mock({ authorization })
-        .get(`/branches/stable/categories/${route}`)
+        .get(`/branches/stable/categories/${section}`)
         .reply(200, { data: [{ title: evilCategory }] })
-        .get(`/branches/stable/categories/${route}/${encodeURIComponent(evilCategory)}/pages`)
+        .get(`/branches/stable/categories/${section}/${encodeURIComponent(evilCategory)}/pages`)
         .reply(200, { data: [{ slug: 'rdme-cat-poc' }] })
         .get(`/branches/stable/${route}/rdme-cat-poc`)
         .reply(200, {
@@ -194,7 +201,7 @@ Child body`),
             title: 'PoC',
             type: 'basic',
             content: { body: 'TRAVERSAL POC FILE.' },
-            category: { uri: `/branches/stable/categories/${route}/${evilCategory}` },
+            category: { uri: `/branches/stable/categories/${section}/${evilCategory}` },
           },
         });
 
@@ -220,9 +227,9 @@ Child body`),
     const tmpDir = tempExportDir();
     try {
       const mock = getAPIv2Mock({ authorization })
-        .get(`/branches/stable/categories/${route}`)
+        .get(`/branches/stable/categories/${section}`)
         .reply(200, { data: [{ title: 'Model API' }] })
-        .get(`/branches/stable/categories/${route}/${encodeURIComponent('Model API')}/pages`)
+        .get(`/branches/stable/categories/${section}/${encodeURIComponent('Model API')}/pages`)
         .reply(200, { data: [{ slug: 'model-jobs' }] })
         .get(`/branches/stable/${route}/model-jobs`)
         .reply(200, {
@@ -231,7 +238,7 @@ Child body`),
             title: 'Model Jobs',
             type: 'basic',
             content: { body: null },
-            category: { uri: `/branches/stable/categories/${route}/${encodeURIComponent('Model API')}` },
+            category: { uri: `/branches/stable/categories/${section}/${encodeURIComponent('Model API')}` },
           },
         });
 
@@ -260,9 +267,9 @@ Child body`),
     const tmpDir = tempExportDir();
     try {
       const mock = getAPIv2Mock({ authorization })
-        .get(`/branches/stable/categories/${route}`)
+        .get(`/branches/stable/categories/${section}`)
         .reply(200, { data: [{ title: 'Links' }] })
-        .get(`/branches/stable/categories/${route}/Links/pages`)
+        .get(`/branches/stable/categories/${section}/Links/pages`)
         .reply(200, { data: [{ slug: 'external' }] })
         .get(`/branches/stable/${route}/external`)
         .reply(200, {
@@ -274,7 +281,7 @@ Child body`),
               body: '',
               link: { url: 'https://example.com/docs', new_tab: true },
             },
-            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${route}/links` },
+            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${section}/links` },
           },
         });
 
@@ -308,9 +315,9 @@ Child body`),
     const tmpDir = tempExportDir();
     try {
       const mock = getAPIv2Mock({ authorization })
-        .get(`/branches/stable/categories/${route}`)
+        .get(`/branches/stable/categories/${section}`)
         .reply(200, { data: [{ title: 'Model API' }] })
-        .get(`/branches/stable/categories/${route}/${encodeURIComponent('Model API')}/pages`)
+        .get(`/branches/stable/categories/${section}/${encodeURIComponent('Model API')}/pages`)
         .reply(200, { data: [{ slug: 'model-jobs' }] })
         .get(`/branches/stable/${route}/model-jobs`)
         .reply(200, {
@@ -319,7 +326,7 @@ Child body`),
             title: 'Model Jobs',
             type: 'basic',
             content: { body: null },
-            category: { uri: `/branches/stable/categories/${route}/${encodeURIComponent('Model API')}` },
+            category: { uri: `/branches/stable/categories/${section}/${encodeURIComponent('Model API')}` },
           },
         });
 
@@ -340,9 +347,9 @@ Child body`),
     const tmpDir = tempExportDir();
     try {
       const mock = getAPIv2Mock({ authorization })
-        .get(`/branches/stable/categories/${route}`)
+        .get(`/branches/stable/categories/${section}`)
         .reply(200, { data: [{ title: 'Model API' }] })
-        .get(`/branches/stable/categories/${route}/${encodeURIComponent('Model API')}/pages`)
+        .get(`/branches/stable/categories/${section}/${encodeURIComponent('Model API')}/pages`)
         .reply(200, { data: [{ slug: 'model-jobs' }, { slug: 'update-model-job' }] })
         .get(`/branches/stable/${route}/model-jobs`)
         .reply(200, {
@@ -351,7 +358,7 @@ Child body`),
             title: 'Model Jobs',
             type: 'basic',
             content: { body: null },
-            category: { uri: `/branches/stable/categories/${route}/${encodeURIComponent('Model API')}` },
+            category: { uri: `/branches/stable/categories/${section}/${encodeURIComponent('Model API')}` },
           },
         })
         .get(`/branches/stable/${route}/update-model-job`)
@@ -361,8 +368,8 @@ Child body`),
             title: 'Update model job',
             type: 'endpoint',
             content: { body: 'Updates the specified model job.' },
-            category: { uri: `/branches/stable/categories/${route}/${encodeURIComponent('Model API')}` },
-            parent: { uri: `/branches/stable/${route}/model-jobs` },
+            category: { uri: `/branches/stable/categories/${section}/${encodeURIComponent('Model API')}` },
+            parent: { uri: `/branches/stable/${section}/model-jobs` },
           },
         });
 
@@ -388,9 +395,9 @@ Child body`),
     const tmpDir = tempExportDir();
     try {
       const mock = getAPIv2Mock({ authorization })
-        .get(`/branches/stable/categories/${route}`)
+        .get(`/branches/stable/categories/${section}`)
         .reply(200, { data: [{ title: 'Docs' }] })
-        .get(`/branches/stable/categories/${route}/Docs/pages`)
+        .get(`/branches/stable/categories/${section}/Docs/pages`)
         .reply(200, { data: [{ slug: 'orphan-doc' }] })
         .get(`/branches/stable/${route}/orphan-doc`)
         .reply(200, {
@@ -399,8 +406,8 @@ Child body`),
             title: 'Orphan',
             type: 'basic',
             content: { body: 'Orphan body' },
-            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${route}/docs` },
-            parent: { uri: `https://api.readme.com/v2/branches/stable/${route}/ghost-parent` },
+            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${section}/docs` },
+            parent: { uri: `https://api.readme.com/v2/branches/stable/${section}/ghost-parent` },
           },
         });
 
@@ -428,9 +435,9 @@ Child body`),
 
     try {
       const mock = getAPIv2Mock({ authorization })
-        .get(`/branches/stable/categories/${route}`)
+        .get(`/branches/stable/categories/${section}`)
         .reply(200, { data: [{ title: 'Main' }] })
-        .get(`/branches/stable/categories/${route}/Main/pages`)
+        .get(`/branches/stable/categories/${section}/Main/pages`)
         .reply(200, { data: [{ slug: '../../evil' }] })
         .get(`/branches/stable/${route}/${encodeURIComponent('../../evil')}`)
         .reply(200, {
@@ -439,7 +446,7 @@ Child body`),
             title: 'Evil',
             type: 'basic',
             content: { body: 'malicious body' },
-            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${route}/main` },
+            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${section}/main` },
           },
         });
 
@@ -465,9 +472,9 @@ Child body`),
     const tmpDir = tempExportDir();
     try {
       const mock = getAPIv2Mock({ authorization })
-        .get(`/branches/stable/categories/${route}`)
+        .get(`/branches/stable/categories/${section}`)
         .reply(200, { data: [{ title: 'Docs' }] })
-        .get(`/branches/stable/categories/${route}/Docs/pages`)
+        .get(`/branches/stable/categories/${section}/Docs/pages`)
         .reply(200, { data: [{ slug: 'page-a' }, { slug: 'page-b' }] })
         .get(`/branches/stable/${route}/page-a`)
         .reply(200, {
@@ -476,8 +483,8 @@ Child body`),
             title: 'Page A',
             type: 'basic',
             content: { body: 'A body' },
-            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${route}/docs` },
-            parent: { uri: `https://api.readme.com/v2/branches/stable/${route}/page-b` },
+            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${section}/docs` },
+            parent: { uri: `https://api.readme.com/v2/branches/stable/${section}/page-b` },
           },
         })
         .get(`/branches/stable/${route}/page-b`)
@@ -487,8 +494,8 @@ Child body`),
             title: 'Page B',
             type: 'basic',
             content: { body: 'B body' },
-            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${route}/docs` },
-            parent: { uri: `https://api.readme.com/v2/branches/stable/${route}/page-a` },
+            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${section}/docs` },
+            parent: { uri: `https://api.readme.com/v2/branches/stable/${section}/page-a` },
           },
         });
 
@@ -518,9 +525,9 @@ Child body`),
     const tmpDir = tempExportDir();
     try {
       const mock = getAPIv2Mock({ authorization })
-        .get(`/branches/stable/categories/${route}`)
+        .get(`/branches/stable/categories/${section}`)
         .reply(200, { data: [{ title: 'Main' }] })
-        .get(`/branches/stable/categories/${route}/Main/pages`)
+        .get(`/branches/stable/categories/${section}/Main/pages`)
         .reply(200, { data: [{ slug: 'child' }] })
         .get(`/branches/stable/${route}/child`)
         .reply(200, {
@@ -529,8 +536,8 @@ Child body`),
             title: 'Child',
             type: 'basic',
             content: { body: 'Child body' },
-            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${route}/main` },
-            parent: { uri: `/branches/stable/${route}/%2e%2e%2fescape` },
+            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${section}/main` },
+            parent: { uri: `/branches/stable/${section}/%2e%2e%2fescape` },
           },
         });
 
@@ -552,7 +559,7 @@ Child body`),
     const tmpDir = tempExportDir();
     try {
       const mock = getAPIv2Mock({ authorization })
-        .get(`/branches/stable/categories/${route}`)
+        .get(`/branches/stable/categories/${section}`)
         .reply(500, { title: 'Internal error' });
 
       const output = await run([tmpDir, '--key', key]);
@@ -588,9 +595,9 @@ Child body`),
       });
 
       const mock = getAPIv2Mock({ authorization })
-        .get(`/branches/stable/categories/${route}`)
+        .get(`/branches/stable/categories/${section}`)
         .reply(200, { data: [{ title: 'Main' }] })
-        .get(`/branches/stable/categories/${route}/Main/pages`)
+        .get(`/branches/stable/categories/${section}/Main/pages`)
         .reply(200, { data: [{ slug: 'intro' }] })
         .get(`/branches/stable/${route}/intro`)
         .reply(200, {
@@ -599,7 +606,7 @@ Child body`),
             title: 'Introduction',
             type: 'basic',
             content: { body: 'Hello world' },
-            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${route}/main` },
+            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${section}/main` },
           },
         });
 
@@ -633,9 +640,9 @@ Child body`),
       });
 
       const mock = getAPIv2Mock({ authorization })
-        .get(`/branches/stable/categories/${route}`)
+        .get(`/branches/stable/categories/${section}`)
         .reply(200, { data: [{ title: 'Main' }] })
-        .get(`/branches/stable/categories/${route}/Main/pages`)
+        .get(`/branches/stable/categories/${section}/Main/pages`)
         .reply(200, { data: [{ slug: 'intro' }] })
         .get(`/branches/stable/${route}/intro`)
         .reply(200, {
@@ -644,7 +651,7 @@ Child body`),
             title: 'Introduction',
             type: 'basic',
             content: { body: 'Hello world' },
-            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${route}/main` },
+            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${section}/main` },
           },
         });
 
@@ -686,9 +693,9 @@ category:
       });
 
       const mock = getAPIv2Mock({ authorization })
-        .get(`/branches/stable/categories/${route}`)
+        .get(`/branches/stable/categories/${section}`)
         .reply(200, { data: [{ title: 'Main' }] })
-        .get(`/branches/stable/categories/${route}/Main/pages`)
+        .get(`/branches/stable/categories/${section}/Main/pages`)
         .reply(200, { data: [{ slug: 'intro' }] })
         .get(`/branches/stable/${route}/intro`)
         .reply(200, {
@@ -697,7 +704,7 @@ category:
             title: 'Introduction',
             type: 'basic',
             content: { body: 'Hello world' },
-            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${route}/main` },
+            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${section}/main` },
           },
         });
 
@@ -727,9 +734,9 @@ category:
       });
 
       const mock = getAPIv2Mock({ authorization })
-        .get(`/branches/stable/categories/${route}`)
+        .get(`/branches/stable/categories/${section}`)
         .reply(200, { data: [{ title: 'Main' }] })
-        .get(`/branches/stable/categories/${route}/Main/pages`)
+        .get(`/branches/stable/categories/${section}/Main/pages`)
         .reply(200, { data: [{ slug: 'intro' }] })
         .get(`/branches/stable/${route}/intro`)
         .reply(200, {
@@ -738,7 +745,7 @@ category:
             title: 'Introduction',
             type: 'basic',
             content: { body: 'Hello world' },
-            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${route}/main` },
+            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${section}/main` },
           },
         });
 
@@ -764,9 +771,9 @@ category:
 
     try {
       const mock = getAPIv2Mock({ authorization })
-        .get(`/branches/stable/categories/${route}`)
+        .get(`/branches/stable/categories/${section}`)
         .reply(200, { data: [{ title: 'Main' }] })
-        .get(`/branches/stable/categories/${route}/Main/pages`)
+        .get(`/branches/stable/categories/${section}/Main/pages`)
         .reply(200, { data: [{ slug: 'intro' }] })
         .get(`/branches/stable/${route}/intro`)
         .reply(200, {
@@ -775,7 +782,7 @@ category:
             title: 'Introduction',
             type: 'basic',
             content: { body: 'Hello world' },
-            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${route}/main` },
+            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${section}/main` },
           },
         });
 
@@ -795,9 +802,9 @@ category:
     const tmpDir = tempExportDir();
     try {
       const mock = getAPIv2Mock({ authorization })
-        .get(`/branches/stable/categories/${route}`)
+        .get(`/branches/stable/categories/${section}`)
         .reply(200, { data: [{ title: 'Empty' }] })
-        .get(`/branches/stable/categories/${route}/Empty/pages`)
+        .get(`/branches/stable/categories/${section}/Empty/pages`)
         .reply(200, { data: [] });
 
       const output = await run([tmpDir, '--key', key]);
@@ -817,9 +824,9 @@ category:
     const tmpDir = tempExportDir();
     try {
       const mock = getAPIv2Mock({ authorization })
-        .get(`/branches/stable/categories/${route}`)
+        .get(`/branches/stable/categories/${section}`)
         .reply(200, { data: [{ title: 'Main' }] })
-        .get(`/branches/stable/categories/${route}/Main/pages`)
+        .get(`/branches/stable/categories/${section}/Main/pages`)
         .reply(200, { data: [{ slug: 'missing' }, { slug: 'intro' }] })
         .get(`/branches/stable/${route}/missing`)
         .reply(404, { title: 'Not found' })
@@ -830,7 +837,7 @@ category:
             title: 'Introduction',
             type: 'basic',
             content: { body: 'Hello world' },
-            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${route}/main` },
+            category: { uri: `https://api.readme.com/v2/branches/stable/categories/${section}/main` },
           },
         });
 
@@ -843,6 +850,94 @@ category:
       // skips the final restructure so a partial export is not published.
       expect(fs.writeFileSync).toHaveBeenCalledTimes(1);
       expect(fs.copyFileSync).not.toHaveBeenCalled();
+
+      mock.done();
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('rdme pages export', () => {
+  let run: (args?: string[]) => OclifOutput;
+
+  beforeAll(() => {
+    run = runCommand(PagesExportCommand);
+  });
+
+  beforeEach(() => {
+    vi.spyOn(fs, 'copyFileSync');
+    vi.spyOn(fs, 'writeFileSync');
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    nock.cleanAll();
+  });
+
+  it('should error when the --section flag is missing', async () => {
+    const output = await run(['./tutorials', '--key', key]);
+
+    expect(output.error?.message).toContain('Missing required flag section');
+  });
+
+  it.each(['../guides', 'Tutorials', '-tutorials', 'a'.repeat(31)])(
+    'should reject a section of `%s` before making any requests',
+    async section => {
+      const output = await run(['./tutorials', '--key', key, '--section', section]);
+
+      expect(output.error?.message).toContain(`Invalid section "${section}"`);
+    },
+  );
+
+  it('should export a reference page from a section without any API-managed attributes', async () => {
+    const tmpDir = tempExportDir();
+    try {
+      const mock = getAPIv2Mock({ authorization })
+        .get('/branches/stable/categories/webhooks')
+        .reply(200, { data: [{ title: 'Events' }] })
+        .get('/branches/stable/categories/webhooks/Events/pages')
+        .reply(200, { data: [{ slug: 'order-created' }] })
+        .get('/branches/stable/pages/webhooks/order-created')
+        .reply(200, {
+          kind: 'reference',
+          data: {
+            slug: 'order-created',
+            title: 'Order created',
+            type: 'webhook',
+            api: { method: 'post', path: '/order', schema: {}, uri: '/branches/stable/apis/orders.json' },
+            content: { body: 'An order was created.' },
+            category: { uri: '/branches/stable/categories/webhooks/events' },
+            href: { dash: 'https://dash.readme.com', hub: 'https://example.readme.io' },
+            links: { project: '/projects/me' },
+            processing_status: 'done',
+            renderable: { status: true },
+            updated_at: '2026-12-01T00:00:00.000Z',
+            uri: '/branches/stable/webhooks/order-created',
+          },
+        });
+
+      const output = await run([tmpDir, '--key', key, '--section', 'webhooks']);
+
+      expect(output.error).toBeUndefined();
+      expect(fs.writeFileSync).toHaveBeenCalledWith(
+        path.join(tmpDir, '.temp_download', 'order-created.md'),
+        `---
+category:
+  uri: events
+position: 0
+slug: order-created
+title: Order created
+type: webhook
+---
+An order was created.`,
+        { encoding: 'utf-8' },
+      );
+
+      expect(fs.copyFileSync).toHaveBeenCalledWith(
+        path.join(tmpDir, '.temp_download', 'order-created.md'),
+        path.join(tmpDir, 'events', 'order-created.md'),
+      );
 
       mock.done();
     } finally {

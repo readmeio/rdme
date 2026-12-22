@@ -12,6 +12,7 @@ import ChangelogUploadCommand from '../../src/commands/changelog/upload.js';
 import CustomPagesUploadCommand from '../../src/commands/custompages/upload.js';
 import DocsMigrateCommand from '../../src/commands/docs/migrate.js';
 import DocsUploadCommand from '../../src/commands/docs/upload.js';
+import PagesUploadCommand from '../../src/commands/pages/upload.js';
 import RefUploadCommand from '../../src/commands/reference/upload.js';
 import { fix, parse, writeFixes } from '../../src/lib/frontmatter.js';
 import { emptyMappings, fetchSchema } from '../../src/lib/readmeAPIFetch.js';
@@ -58,10 +59,55 @@ slug: [
   });
 });
 
+describe('#fix (pages upload, section contents)', () => {
+  let command: APIv2PageCommands;
+  let schema: SchemaObject;
+
+  beforeEach(async () => {
+    const oclifConfig = await setupOclifConfig();
+    command = new PagesUploadCommand([], oclifConfig);
+    schema = fetchSchema.call(command);
+  });
+
+  it('should validate against a single page shape instead of the API union', () => {
+    expect(schema.anyOf).toBeUndefined();
+    expect(schema.additionalProperties).toBe(false);
+  });
+
+  it('should accept reference page attributes since a section may hold reference pages', () => {
+    const data = {
+      title: 'Create an order',
+      category: { uri: 'orders' },
+      type: 'endpoint',
+      api: { method: 'post', path: '/orders', uri: '/branches/stable/apis/orders.json' },
+    };
+
+    const result = fix.call(command, data, schema, emptyMappings);
+
+    expect(result.hasIssues).toBe(false);
+    expect(result.updatedData).toStrictEqual(data);
+  });
+
+  it('should still flag attributes that no page accepts', () => {
+    const data = {
+      title: 'Hello, world!',
+      category: { uri: 'sup' },
+      api_key: 'nope',
+    };
+
+    const result = fix.call(command, data, schema, emptyMappings);
+
+    expect(result.hasIssues).toBe(true);
+    expect(result.fixableErrorCount).toBe(1);
+    expect(result.updatedData).toStrictEqual({ title: 'Hello, world!', category: { uri: 'sup' } });
+  });
+});
+
 describe.each([
   ['guides upload', DocsUploadCommand],
   ['guides migrate', DocsMigrateCommand],
   ['reference upload', RefUploadCommand],
+  ['pages upload', PagesUploadCommand],
   ['changelog upload', ChangelogUploadCommand],
   ['custompages upload', CustomPagesUploadCommand],
 ] as const)('#fix (%s)', (_c, Command) => {

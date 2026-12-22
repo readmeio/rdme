@@ -31,15 +31,19 @@ export type PageRoute = APIv2PageUploadCommands['route'];
 
 type PageRequestSchemaRaw<T extends PageRoute> = T extends 'custom_pages' | 'guides' | 'reference'
   ? (typeof readmeAPIv2Oas)['paths'][`/branches/{branch}/${T}/{slug}`]['patch']['requestBody']['content']['application/json']['schema']
-  : T extends 'changelogs'
-    ? (typeof readmeAPIv2Oas)['paths']['/changelogs/{identifier}']['patch']['requestBody']['content']['application/json']['schema']
-    : never;
+  : T extends 'pages'
+    ? (typeof readmeAPIv2Oas)['paths']['/branches/{branch}/pages/{section}/{slug}']['patch']['requestBody']['content']['application/json']['schema']
+    : T extends 'changelogs'
+      ? (typeof readmeAPIv2Oas)['paths']['/changelogs/{identifier}']['patch']['requestBody']['content']['application/json']['schema']
+      : never;
 
 type PageResponseSchemaRaw<T extends PageRoute> = T extends 'custom_pages' | 'guides' | 'reference'
   ? (typeof readmeAPIv2Oas)['paths'][`/branches/{branch}/${T}/{slug}`]['patch']['responses']['200']['content']['application/json']['schema']
-  : T extends 'changelogs'
-    ? (typeof readmeAPIv2Oas)['paths']['/changelogs/{identifier}']['patch']['responses']['200']['content']['application/json']['schema']
-    : never;
+  : T extends 'pages'
+    ? (typeof readmeAPIv2Oas)['paths']['/branches/{branch}/pages/{section}/{slug}']['patch']['responses']['200']['content']['application/json']['schema']
+    : T extends 'changelogs'
+      ? (typeof readmeAPIv2Oas)['paths']['/changelogs/{identifier}']['patch']['responses']['200']['content']['application/json']['schema']
+      : never;
 
 /** Category schemas */
 type CategoryResponseSchemaRaw =

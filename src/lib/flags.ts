@@ -36,6 +36,32 @@ export const keyFlag = Flags.string({
 });
 
 /**
+ * Section directory names as the APIv2 Pages endpoints accept them.
+ *
+ * @see {@link https://docs.readme.com/main/reference/createpage}
+ */
+const sectionPattern = /^[a-z0-9][a-z0-9_-]{0,29}$/;
+
+/**
+ * Used in the `pages` family of commands to pick which section of the project to work with.
+ */
+export const sectionFlag = Flags.string({
+  summary: 'ReadMe project section',
+  description:
+    'The directory name of the section in your ReadMe project to work with (e.g., `guides`, `reference`, or the directory of a section you have added to your project like `tutorials`).',
+  required: true,
+  async parse(input) {
+    if (!sectionPattern.test(input)) {
+      throw new Error(
+        `Invalid section "${input}": a section must be between 1 and 30 characters long, contain only lowercase letters, numbers, hyphens, and underscores, and start with a letter or number.`,
+      );
+    }
+
+    return input;
+  },
+});
+
+/**
  * Used in the `openapi` family of commands where `title` is an option.
  */
 export const titleFlag = Flags.string({

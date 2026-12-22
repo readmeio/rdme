@@ -13,21 +13,22 @@ import { isRecord } from '../utils.js';
 
 import { parse as parseFrontmatter } from './frontmatter.js';
 import { oraOptions } from './logger.js';
+import { pageRoute, pageSection } from './pageSection.js';
 import { decodeURILastSegment, isSafePathSegment, resolvePathWithinRoot } from './safePath.js';
 
 type ChangelogsRequestSchema = PageRequestSchema<'changelogs'>;
 type CustomPagesRequestSchema = PageRequestSchema<'custom_pages'>;
-type GuidesOrReferenceRequestSchema = PageRequestSchema<'guides' | 'reference'>;
+type GuidesOrReferenceRequestSchema = PageRequestSchema<'guides' | 'pages' | 'reference'>;
 type GeneralRequestSchema = ChangelogsRequestSchema | CustomPagesRequestSchema | GuidesOrReferenceRequestSchema;
 
-type GuidesOrReferenceResponseSchema = PageResponseSchema<'guides' | 'reference'>;
+type GuidesOrReferenceResponseSchema = PageResponseSchema<'guides' | 'pages' | 'reference'>;
 
 function isGuideOrReferenceRequest(
   route: string,
   // oxlint-disable-next-line no-unused-vars
   data: ChangelogsRequestSchema | CustomPagesRequestSchema | GuidesOrReferenceRequestSchema,
 ): data is GuidesOrReferenceRequestSchema {
-  return route === 'guides' || route === 'reference';
+  return route === 'guides' || route === 'pages' || route === 'reference';
 }
 
 export interface FullExportResults {
@@ -59,7 +60,7 @@ interface SkippedPageMeta {
  *
  */
 function scrub(data: GeneralRequestSchema): Record<string, unknown> | null | undefined {
-  const denylist = new Set(['api', 'href', 'links', 'project', 'renderable', 'updated_at', 'uri']);
+  const denylist = new Set(['api', 'href', 'links', 'processing_status', 'project', 'renderable', 'updated_at', 'uri']);
 
   /** API defaults (to ensure we omit these when they're unchanged) */
   const DEFAULTS = {
@@ -308,7 +309,10 @@ export async function exportDocs(this: APIv2PageExportCommands): Promise<FullExp
 
     fs.mkdirSync(tempFolder, { recursive: true });
 
-    const categories = await this.readmeAPIFetch(`/branches/${encodeURIComponent(branch)}/categories/${this.route}`, {
+    const section = encodeURIComponent(pageSection.call(this));
+    const pagesPath = `/branches/${encodeURIComponent(branch)}/${pageRoute.call(this)}`;
+
+    const categories = await this.readmeAPIFetch(`/branches/${encodeURIComponent(branch)}/categories/${section}`, {
       method: 'GET',
       headers,
     })
@@ -320,7 +324,7 @@ export async function exportDocs(this: APIv2PageExportCommands): Promise<FullExp
       this.debug(`Obtaining the pages for category: ${cat.title}`);
 
       const pages = await this.readmeAPIFetch(
-        `/branches/${encodeURIComponent(branch)}/categories/${this.route}/${encodeURIComponent(cat.title)}/pages`,
+        `/branches/${encodeURIComponent(branch)}/categories/${section}/${encodeURIComponent(cat.title)}/pages`,
         {
           method: 'GET',
           headers,
@@ -335,12 +339,7 @@ export async function exportDocs(this: APIv2PageExportCommands): Promise<FullExp
         const parentCounts: Record<string, number> = {};
         for (const page of pages) {
           try {
-            const isReference = this.route === 'reference';
-            const pagePath = isReference
-              ? `/branches/${encodeURIComponent(branch)}/reference/${encodeURIComponent(page.slug)}`
-              : `/branches/${encodeURIComponent(branch)}/guides/${encodeURIComponent(page.slug)}`;
-
-            const data = await this.readmeAPIFetch(pagePath, {
+            const data = await this.readmeAPIFetch(`${pagesPath}/${encodeURIComponent(page.slug)}`, {
               method: 'GET',
               headers,
             })

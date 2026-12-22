@@ -14,6 +14,8 @@ import OpenAPIReduceCommand from './commands/openapi/reduce.js';
 import OpenAPIResolveCommand from './commands/openapi/resolve.js';
 import OpenAPIUploadCommand from './commands/openapi/upload.js';
 import OpenAPIValidateCommand from './commands/openapi/validate.js';
+import PagesExportCommand from './commands/pages/export.js';
+import PagesUploadCommand from './commands/pages/upload.js';
 import RageCommand from './commands/rage.js';
 import ReferenceExportCommand from './commands/reference/export.js';
 import RefUploadCommand from './commands/reference/upload.js';
@@ -59,6 +61,9 @@ export const COMMANDS = {
   'openapi:upload': OpenAPIUploadCommand,
   'openapi:validate': OpenAPIValidateCommand,
 
+  'pages:export': PagesExportCommand,
+  'pages:upload': PagesUploadCommand,
+
   rage: RageCommand,
 
   'reference:export': ReferenceExportCommand,
@@ -83,9 +88,6 @@ export type CommandIdForTopic<
  * Commands that leverage the APIv2 representations for uploading pages
  * (e.g., Guides, API Reference, etc.).
  *
- * Right now this is only the `docs upload` command, but in the future, we'll be adding
- * support for the API Reference and other page types.
- *
  * Note that the `changelogs` command is not included here
  * because it is backed by APIv1.
  */
@@ -93,6 +95,7 @@ export type APIv2PageUploadCommands =
   | ChangelogUploadCommand
   | CustomPagesUploadCommand
   | DocsUploadCommand
+  | PagesUploadCommand
   | RefUploadCommand;
 
 /**
@@ -100,7 +103,7 @@ export type APIv2PageUploadCommands =
  * Reference, etc.).
  *
  */
-export type APIv2PageExportCommands = DocsExportCommand | ReferenceExportCommand;
+export type APIv2PageExportCommands = DocsExportCommand | PagesExportCommand | ReferenceExportCommand;
 
 /**
  * Commands that leverage the APIv2 representations for interfacing with pages

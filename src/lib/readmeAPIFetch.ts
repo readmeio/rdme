@@ -585,7 +585,18 @@ export async function fetchMappings(this: CommandClass['prototype']): Promise<Ma
 /**
  * Fetches the schema for the current route from the OpenAPI description for ReadMe API v2.
  */
-export function fetchSchema(this: APIv2PageCommands) {
+export function fetchSchema(this: APIv2PageCommands): SchemaObject {
+  if (this.route === 'pages') {
+    // A section holds either guide or reference pages, and the Pages API accepts either shape. We
+    // validate against the reference page shape because it is a superset of the guide page shape;
+    // the API rejects reference-only attributes when they are sent to a guide section.
+    const { anyOf } =
+      readmeAPIv2Oas.paths['/branches/{branch}/pages/{section}/{slug}'].patch.requestBody.content['application/json']
+        .schema;
+
+    return anyOf.find(schema => 'api' in schema.properties) ?? anyOf[0];
+  }
+
   const oasPath =
     this.route === 'changelogs' ? '/changelogs/{identifier}' : (`/branches/{branch}/${this.route}/{slug}` as const);
   return readmeAPIv2Oas.paths[oasPath].patch.requestBody.content['application/json'].schema satisfies SchemaObject;
