@@ -1,7 +1,10 @@
 import type { CommandIdForTopic, OpenAPICommands } from '../index.js';
 
+import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 
+import { $RefParser } from '@apidevtools/json-schema-ref-parser';
+import { readFileInsideRoot } from '@readme/openapi-parser/lib/files';
 import chalk from 'chalk';
 import OASNormalize from 'oas-normalize';
 import { getAPIDefinitionType } from 'oas-normalize/lib/utils';
@@ -14,7 +17,7 @@ import readdirRecursive from './readdirRecursive.js';
 
 export type SpecFileType = OASNormalize['type'];
 
-export type SpecType = 'OpenAPI' | 'Postman' | 'Swagger' | 'Unknown';
+export type SpecType = 'AsyncAPI' | 'OpenAPI' | 'Postman' | 'Swagger' | 'Unknown';
 
 interface FoundSpecFile {
   /** path to the spec file */
@@ -195,6 +198,13 @@ export default async function prepareOas(this: OpenAPICommands) {
     .load()
     .then(async schema => {
       const type = getAPIDefinitionType(schema);
+      if (command === 'openapi upload' && type === 'unknown' && typeof schema.asyncapi === 'string') {
+        return {
+          specType: 'AsyncAPI' as const,
+          definitionVersion: { specification: 'asyncapi', version: schema.asyncapi },
+        };
+      }
+
       return {
         specType: capitalizeSpecType(type),
         definitionVersion: await oas.version(),
@@ -205,6 +215,57 @@ export default async function prepareOas(this: OpenAPICommands) {
       this.debug(`raw oas load error object: ${JSON.stringify(err)}`);
       throw err;
     });
+
+  if (specType === 'AsyncAPI') {
+    try {
+      const root = oas.type === 'path' ? pathsRoot : undefined;
+      const source = root ? await realpath(specPath) : oas.type === 'url' ? specPath : '';
+      const channelRefs = new Map<{ $ref?: string }, string>();
+      const parser = new $RefParser<Record<string, unknown>>();
+      const bundled = await parser.bundle(source, await oas.load(), {
+        bundle: {
+          // Even with optimization disabled, a reference chain ending in another file can be shortened.
+          optimizeInternalRefs: false,
+          onBundle(ref, node, parent, key) {
+            if (key !== 'channel' && !Array.isArray(parent)) return;
+            const fragment = ref.indexOf('#/channels/');
+            if (fragment !== -1) channelRefs.set(node, ref.slice(fragment));
+          },
+        },
+        resolve: {
+          file: root ? { read: file => readFileInsideRoot(decodeURIComponent(file.url), root) } : false,
+        },
+      });
+      // AsyncAPI operations must reference channels and their messages through the root channels map.
+      for (const [node, ref] of channelRefs) {
+        if (
+          node.$ref?.startsWith('#/components/') &&
+          parser.$refs.exists(ref) &&
+          parser.$refs.get(ref) === parser.$refs.get(node.$ref)
+        ) {
+          node.$ref = ref;
+        }
+      }
+      const { info } = bundled;
+      if (!info || typeof info !== 'object' || !('version' in info) || typeof info.version !== 'string') {
+        throw new TypeError('An AsyncAPI definition must have a string info.version.');
+      }
+      if (this.flags.title) Object.assign(info, { title: this.flags.title });
+
+      spinner.stop();
+      return {
+        preparedSpec: JSON.stringify(bundled),
+        specFileType: oas.type,
+        specPath,
+        specType,
+        specVersion: info.version,
+        definitionVersion,
+      };
+    } catch (err) {
+      spinner.fail();
+      throw err;
+    }
+  }
 
   let api: Awaited<ReturnType<OASNormalize['convert']>>;
   await oas.validate().catch((err: Error) => {

@@ -152,6 +152,13 @@ describe('rdme openapi validate', () => {
       expect(result.error?.message).toContain('rdme openapi validate ./path/to/api/definition');
     });
 
+    it('does not treat AsyncAPI upload support as OpenAPI validation', async () => {
+      const spec = { asyncapi: '3.0.0', info: { title: 'Orders', version: '1.0.0' } };
+      const { error } = await run([JSON.stringify(spec)]);
+
+      expect(error?.message).toBe('Unknown file detected.');
+    });
+
     it('should throw an error if invalid JSON is supplied', () => {
       return expect(run(['./test/__fixtures__/invalid-json/yikes.json'])).resolves.toMatchSnapshot();
     });
