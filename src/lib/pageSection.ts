@@ -89,7 +89,12 @@ export async function fetchSectionKind(this: PagesUploadCommand): Promise<Sectio
     });
 
     const { data } = await this.handleAPIRes<SearchSectionsResponse>(res);
-    const kind = data.find(s => s.directory === section)?.kind;
+
+    // For Enterprise projects this lists the sections of every child project too, and doesn't say
+    // which project each one belongs to. If more than one kind of section shares this directory
+    // name we can't tell which is ours, so we leave the kind unknown.
+    const kinds = new Set(data.filter(s => s.directory === section).map(s => s.kind));
+    const kind = kinds.size === 1 ? [...kinds][0] : undefined;
     this.debug(`section "${section}" is a ${kind ?? 'section of unknown kind'}`);
     return kind;
   } catch (err) {

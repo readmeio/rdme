@@ -1496,6 +1496,32 @@ describe('rdme pages upload', () => {
       pageMock.done();
     });
 
+    it('should fall back to accepting reference page attributes if Enterprise projects disagree on the section kind', async () => {
+      const filePath = await writeEndpointPage();
+      const mock = nock(config.host.v2)
+        .get('/branches/stable/categories/tutorials')
+        .reply(200, { total: 0, data: [] })
+        .get('/search/sections')
+        .reply(200, {
+          total: 2,
+          data: [
+            { directory: 'tutorials', icon: null, kind: 'guide', name: 'Child project tutorials' },
+            { directory: 'tutorials', icon: null, kind: 'reference', name: 'Tutorials' },
+          ],
+        });
+      const pageMock = getAPIv2MockForGHA({ authorization })
+        .get('/branches/stable/pages/tutorials/create-order')
+        .reply(404);
+
+      const { error, result } = await run([filePath, '--key', key, '--section', 'tutorials', '--dry-run']);
+
+      expect(error).toBeUndefined();
+      expect((result as FullUploadResults).created).toHaveLength(1);
+
+      mock.done();
+      pageMock.done();
+    });
+
     it('should fall back to accepting reference page attributes if the section kind cannot be looked up', async () => {
       const filePath = await writeEndpointPage();
       const mock = nock(config.host.v2)
