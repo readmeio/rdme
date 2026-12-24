@@ -173,6 +173,8 @@ export default class OpenAPIUploadCommand extends BaseCommand<typeof OpenAPIUplo
     let specTypeLabel: string;
     if (specType === 'Postman') {
       specTypeLabel = 'Postman collection';
+    } else if (specType === 'AsyncAPI') {
+      specTypeLabel = 'AsyncAPI file';
     } else if (specType === 'Swagger') {
       specTypeLabel = 'Swagger file';
     } else {

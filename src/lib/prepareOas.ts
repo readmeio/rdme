@@ -9,12 +9,13 @@ import ora from 'ora';
 
 import isCI from './isCI.js';
 import { oraOptions } from './logger.js';
+import prepareAsyncAPI from './prepareAsyncAPI.js';
 import promptTerminal from './promptWrapper.js';
 import readdirRecursive from './readdirRecursive.js';
 
 export type SpecFileType = OASNormalize['type'];
 
-export type SpecType = 'OpenAPI' | 'Postman' | 'Swagger' | 'Unknown';
+export type SpecType = 'AsyncAPI' | 'OpenAPI' | 'Postman' | 'Swagger' | 'Unknown';
 
 interface FoundSpecFile {
   /** path to the spec file */
@@ -195,6 +196,13 @@ export default async function prepareOas(this: OpenAPICommands) {
     .load()
     .then(async schema => {
       const type = getAPIDefinitionType(schema);
+      if (command === 'openapi upload' && type === 'unknown' && typeof schema.asyncapi === 'string') {
+        return {
+          specType: 'AsyncAPI' as const,
+          definitionVersion: { specification: 'asyncapi', version: schema.asyncapi },
+        };
+      }
+
       return {
         specType: capitalizeSpecType(type),
         definitionVersion: await oas.version(),
@@ -205,6 +213,17 @@ export default async function prepareOas(this: OpenAPICommands) {
       this.debug(`raw oas load error object: ${JSON.stringify(err)}`);
       throw err;
     });
+
+  if (specType === 'AsyncAPI') {
+    try {
+      const prepared = await prepareAsyncAPI(oas, specPath, pathsRoot, this.flags.title);
+      spinner.stop();
+      return { ...prepared, specFileType: oas.type, specPath, specType, definitionVersion };
+    } catch (err) {
+      spinner.fail();
+      throw err;
+    }
+  }
 
   let api: Awaited<ReturnType<OASNormalize['convert']>>;
   await oas.validate().catch((err: Error) => {

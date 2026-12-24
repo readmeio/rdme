@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
+import { dump as dumpYAML, load as loadYAML } from 'js-yaml';
 import nock from 'nock';
 import prompts from 'prompts';
 import slugify from 'slugify';
@@ -78,6 +79,14 @@ const fileUrl = 'https://example.com/openapi.json';
 const slugifiedFilename = slugify.default(filename);
 const slugifiedYamlFile = slugify.default(yamlFile);
 
+function dataChannel(allOf: object[]) {
+  return { messages: { event: { payload: { allOf } } } };
+}
+
+function uploadedSchema(body: string) {
+  return body.split('\r\n\r\n')[1].split('\r\n--')[0];
+}
+
 describe('rdme openapi upload', () => {
   let run: (args?: string[]) => OclifOutput;
 
@@ -151,6 +160,135 @@ describe('rdme openapi upload', () => {
           );
         });
       });
+    });
+  });
+
+  describe('AsyncAPI', () => {
+    let directory: string;
+    const definition = { asyncapi: '3.0.0', info: { title: 'Orders', version: branch } };
+
+    beforeEach(async () => {
+      directory = await fs.mkdtemp(path.join(os.tmpdir(), 'rdme-asyncapi-'));
+    });
+
+    afterEach(async () => {
+      await fs.rm(directory, { recursive: true });
+    });
+
+    it('uploads a single JSON definition with the requested title and version branch', async () => {
+      const file = path.join(directory, 'orders.json');
+      await fs.writeFile(file, JSON.stringify(definition));
+      const mock = getAPIv2Mock({ authorization: `Bearer ${key}` })
+        .get(`/branches/${branch}/apis`)
+        .reply(200, { data: [] })
+        .post(`/branches/${branch}/apis`, body => {
+          expect(JSON.parse(uploadedSchema(body))).toStrictEqual({
+            asyncapi: '3.0.0',
+            info: { title: 'Events', version: branch },
+          });
+
+          return true;
+        })
+        .reply(200, { data: { upload: { status: 'done' }, uri: `/branches/${branch}/apis/orders.json` } });
+
+      const { error } = await run([file, '--key', key, '--slug', 'orders', '--title', 'Events', '--useSpecVersion']);
+
+      expect(error).toBeUndefined();
+
+      mock.done();
+    });
+
+    it.each(['order', '', 'channel'])('preserves channel references for shared message key %j', async messageKey => {
+      const file = path.join(directory, 'orders.yaml');
+      const operations = {
+        sendEvent: { action: 'send', channel: { $ref: '#/channels/channel' } },
+        sendOrder: {
+          action: 'send',
+          channel: { $ref: '#/channels/orders' },
+          messages: [{ $ref: `#/channels/orders/messages/${messageKey}` }],
+        },
+      };
+      const server = { host: 'example.com', protocol: 'amqp' };
+      const servers = { live: { $ref: '#/components/servers/main' } };
+      const external = { $ref: `./messages.yaml#/channels/orders/messages/${messageKey}` };
+      const schema = { $ref: './messages.yaml#/channels/data/messages/event/payload/allOf/1' };
+      const sharedChannel = { $ref: './messages.yaml#/channels/channel' };
+      const channels = {
+        a: sharedChannel,
+        channel: { ...sharedChannel },
+        data: dataChannel([schema, { ...schema }]),
+        audit: { messages: { m: external } },
+        orders: { messages: { [messageKey]: { ...external } }, servers: [{ $ref: '#/servers/live' }] },
+      };
+      const components = { servers: { main: { $ref: './server.json' } } };
+      await fs.writeFile(file, dumpYAML({ ...definition, channels, operations, servers, components }));
+      await fs.writeFile(path.join(directory, 'server.json'), JSON.stringify(server));
+      await fs.writeFile(
+        path.join(directory, 'messages.yaml'),
+        dumpYAML({
+          channels: {
+            channel: { address: 'events' },
+            orders: { messages: { [messageKey]: { payload: { type: 'string' } } } },
+            data: dataChannel([{}, { type: 'object' }]),
+          },
+        }),
+      );
+      const mock = getAPIv2Mock({ authorization: `Bearer ${key}` })
+        .get('/branches/stable/apis')
+        .reply(200, { data: [] })
+        .post('/branches/stable/apis', body => {
+          expect(loadYAML(uploadedSchema(body))).toStrictEqual({
+            ...definition,
+            operations,
+            servers,
+            channels: {
+              a: { address: 'events' },
+              channel: { $ref: '#/channels/a' },
+              data: dataChannel([{ type: 'object' }, { $ref: '#/channels/data/messages/event/payload/allOf/0' }]),
+              audit: { messages: { m: { payload: { type: 'string' } } } },
+              orders: {
+                messages: { [messageKey]: { $ref: '#/channels/audit/messages/m' } },
+                servers: channels.orders.servers,
+              },
+            },
+            components: { servers: { main: server } },
+          });
+
+          return true;
+        })
+        .reply(200, { data: { upload: { status: 'done' }, uri: '/branches/stable/apis/orders.yaml' } });
+
+      const { error, stderr } = await run([file, '--key', key, '--confirm-overwrite']);
+
+      expect(error).toBeUndefined();
+      expect(stderr).toContain('This AsyncAPI file');
+
+      mock.done();
+    });
+
+    it('rejects AsyncAPI references outside the allowed directory', async () => {
+      const nested = path.join(directory, 'nested');
+      await fs.mkdir(nested);
+      await fs.writeFile(path.join(directory, 'outside.yaml'), 'address: private');
+      const file = path.join(nested, 'orders.json');
+      await fs.writeFile(file, JSON.stringify({ ...definition, channels: { orders: { $ref: '../outside.yaml' } } }));
+
+      const { error } = await run([file, '--key', key]);
+
+      expect(error?.message).toContain('outside the allowed directory');
+    });
+
+    it.each([
+      [{}, 'Unknown file detected.'],
+      [{ asyncapi: '3.0.0' }, 'info.version'],
+      [{ ...definition, channels: { orders: { $ref: './missing.yaml' } } }, 'missing.yaml'],
+    ] as const)('rejects %j before uploading', async (schema, message) => {
+      const file = path.join(directory, 'invalid.json');
+      await fs.writeFile(file, JSON.stringify(schema));
+
+      const { error } = await run([file, '--key', key]);
+
+      expect(error?.message).toContain(message);
     });
   });
 
