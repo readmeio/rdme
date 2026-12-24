@@ -79,6 +79,10 @@ const fileUrl = 'https://example.com/openapi.json';
 const slugifiedFilename = slugify.default(filename);
 const slugifiedYamlFile = slugify.default(yamlFile);
 
+function dataChannel(allOf: object[]) {
+  return { messages: { event: { payload: { allOf } } } };
+}
+
 function uploadedSchema(body: string) {
   return body.split('\r\n\r\n')[1].split('\r\n--')[0];
 }
@@ -194,28 +198,40 @@ describe('rdme openapi upload', () => {
       mock.done();
     });
 
-    it('bundles external messages and servers while preserving channel references', async () => {
+    it.each(['order', '', 'channel'])('preserves channel references for shared message key %j', async messageKey => {
       const file = path.join(directory, 'orders.yaml');
       const operations = {
+        sendEvent: { action: 'send', channel: { $ref: '#/channels/channel' } },
         sendOrder: {
           action: 'send',
           channel: { $ref: '#/channels/orders' },
-          messages: [{ $ref: '#/channels/orders/messages/order' }],
+          messages: [{ $ref: `#/channels/orders/messages/${messageKey}` }],
         },
       };
       const server = { host: 'example.com', protocol: 'amqp' };
       const servers = { live: { $ref: '#/components/servers/main' } };
-      const external = { $ref: './messages.yaml#/channels/source/messages/order' };
+      const external = { $ref: `./messages.yaml#/channels/orders/messages/${messageKey}` };
+      const schema = { $ref: './messages.yaml#/channels/data/messages/event/payload/allOf/1' };
+      const sharedChannel = { $ref: './messages.yaml#/channels/channel' };
       const channels = {
-        audit: { messages: { order: external } },
-        orders: { messages: { order: { ...external } }, servers: [{ $ref: '#/servers/live' }] },
+        a: sharedChannel,
+        channel: { ...sharedChannel },
+        data: dataChannel([schema, { ...schema }]),
+        audit: { messages: { m: external } },
+        orders: { messages: { [messageKey]: { ...external } }, servers: [{ $ref: '#/servers/live' }] },
       };
       const components = { servers: { main: { $ref: './server.json' } } };
       await fs.writeFile(file, dumpYAML({ ...definition, channels, operations, servers, components }));
       await fs.writeFile(path.join(directory, 'server.json'), JSON.stringify(server));
       await fs.writeFile(
         path.join(directory, 'messages.yaml'),
-        'channels: { source: { messages: { order: { payload: { type: string } } } } }',
+        dumpYAML({
+          channels: {
+            channel: { address: 'events' },
+            orders: { messages: { [messageKey]: { payload: { type: 'string' } } } },
+            data: dataChannel([{}, { type: 'object' }]),
+          },
+        }),
       );
       const mock = getAPIv2Mock({ authorization: `Bearer ${key}` })
         .get('/branches/stable/apis')
@@ -226,9 +242,12 @@ describe('rdme openapi upload', () => {
             operations,
             servers,
             channels: {
-              audit: { messages: { order: { payload: { type: 'string' } } } },
+              a: { address: 'events' },
+              channel: { $ref: '#/channels/a' },
+              data: dataChannel([{ type: 'object' }, { $ref: '#/channels/data/messages/event/payload/allOf/0' }]),
+              audit: { messages: { m: { payload: { type: 'string' } } } },
               orders: {
-                messages: { order: { $ref: '#/channels/audit/messages/order' } },
+                messages: { [messageKey]: { $ref: '#/channels/audit/messages/m' } },
                 servers: channels.orders.servers,
               },
             },

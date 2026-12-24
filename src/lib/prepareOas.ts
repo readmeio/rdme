@@ -1,17 +1,15 @@
 import type { CommandIdForTopic, OpenAPICommands } from '../index.js';
 
-import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 
-import { $RefParser } from '@apidevtools/json-schema-ref-parser';
-import { readFileInsideRoot } from '@readme/openapi-parser/lib/files';
 import chalk from 'chalk';
 import OASNormalize from 'oas-normalize';
-import { getAPIDefinitionType, prepareURL } from 'oas-normalize/lib/utils';
+import { getAPIDefinitionType } from 'oas-normalize/lib/utils';
 import ora from 'ora';
 
 import isCI from './isCI.js';
 import { oraOptions } from './logger.js';
+import prepareAsyncAPI from './prepareAsyncAPI.js';
 import promptTerminal from './promptWrapper.js';
 import readdirRecursive from './readdirRecursive.js';
 
@@ -218,50 +216,9 @@ export default async function prepareOas(this: OpenAPICommands) {
 
   if (specType === 'AsyncAPI') {
     try {
-      const root = oas.type === 'path' ? pathsRoot : undefined;
-      const source = root ? await realpath(specPath) : oas.type === 'url' ? prepareURL(specPath).url : '';
-      const rootRefs = new Map<{ $ref?: string }, string>();
-      const parser = new $RefParser<Record<string, unknown>>();
-      const bundled = await parser.bundle(source, await oas.load(), {
-        bundle: {
-          // Even with optimization disabled, a reference chain ending in another file can be shortened.
-          optimizeInternalRefs: false,
-          onBundle(ref, node, parent, key) {
-            if (key !== 'channel' && !Array.isArray(parent)) return;
-            const fragment = ref.search(/#\/(?:channels|servers)\//);
-            if (fragment !== -1) rootRefs.set(node, ref.slice(fragment));
-          },
-        },
-        resolve: {
-          file: root ? { read: file => readFileInsideRoot(decodeURIComponent(file.url), root) } : false,
-        },
-      });
-      // AsyncAPI requires operation and channel references to go through the root channels and servers.
-      for (const [node, ref] of rootRefs) {
-        if (
-          node.$ref?.startsWith('#/') &&
-          node.$ref !== ref &&
-          parser.$refs.exists(ref) &&
-          parser.$refs.get(ref) === parser.$refs.get(node.$ref)
-        ) {
-          node.$ref = ref;
-        }
-      }
-      const { info } = bundled;
-      if (!info || typeof info !== 'object' || !('version' in info) || typeof info.version !== 'string') {
-        throw new TypeError('An AsyncAPI definition must have a string info.version.');
-      }
-      if (this.flags.title) Object.assign(info, { title: this.flags.title });
-
+      const prepared = await prepareAsyncAPI(oas, specPath, pathsRoot, this.flags.title);
       spinner.stop();
-      return {
-        preparedSpec: JSON.stringify(bundled),
-        specFileType: oas.type,
-        specPath,
-        specType,
-        specVersion: info.version,
-        definitionVersion,
-      };
+      return { ...prepared, specFileType: oas.type, specPath, specType, definitionVersion };
     } catch (err) {
       spinner.fail();
       throw err;
