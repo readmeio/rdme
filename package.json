@@ -119,7 +119,7 @@
     "knip": "^6.42.0",
     "nock": "^15.0.7",
     "oclif": "^6.0.15",
-    "openapi-types": "^12.1.3",
+    "openapi-types": "^13.1.1",
     "oxfmt": "^0.81.0",
     "oxlint": "^1.93.0",
     "rollup": "^4.62.2",
